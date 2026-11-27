@@ -45,6 +45,9 @@ El menú está en 4 grupos:
 | Encabezado y pie de página | Texto arriba y/o abajo (izquierda/centro/derecha) con nombre del documento, fecha y "Página X de Y"; letra chica o mediana, saltar la portada, vista previa en vivo; texto real, respeta páginas giradas |
 | Igualar tamaño de hojas | Deja todas las hojas en A4, Carta o como la primera (verticales/horizontales según cada una), sin deformar; avisa cuántas tienen otro tamaño |
 | Blanco y negro para imprimir | Pasa a grises: "texto nítido" (reescribe colores e imágenes, el texto sigue siendo texto; si el PDF no se puede, cae solo a imagen) o "como imagen" (200 ppp); vista previa antes/después |
+| Índice o marcadores | Crea el índice lateral del PDF (título → página), con miniaturas para elegir el destino y "Sugerir" a partir de los títulos del texto; muestra y reemplaza el índice existente |
+| PDF a texto o Word | Muestra el texto por página, lo copia, y lo baja como .txt o .docx básico (párrafos, títulos en negrita); OCR solo para páginas sin texto |
+| Leer en voz alta | speechSynthesis del navegador (local) con voz en español, resalta el párrafo en la hoja; reproducir/pausa, anterior/siguiente, velocidad, empezar desde una página; OCR para escaneos |
 
 **Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
 menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese

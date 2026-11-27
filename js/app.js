@@ -29,6 +29,9 @@ import reparar from './tools/reparar.js';
 import encabezado from './tools/encabezado.js';
 import igualar from './tools/igualar.js';
 import bn from './tools/bn.js';
+import indice from './tools/indice.js';
+import texto from './tools/texto.js';
+import voz from './tools/voz.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -38,7 +41,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
@@ -70,6 +73,9 @@ const KEYWORDS = {
   igualar: 'igualar tamano hojas a4 carta oficio mismo tamano distinto tamano escaneos mezclados hojas chicas grandes uniformar',
   bn: 'blanco y negro grises gris escala de grises imprimir tinta color ahorrar tinta sin color monocromo b n',
   reparar: 'reparar arreglar roto danado no abre corrupto no se puede abrir',
+  indice: 'indice marcadores marcador contenido tabla de contenido capitulos secciones saltar navegar panel lateral titulos bookmarks',
+  texto: 'texto copiar word docx txt convertir a word sacar el texto pasar a word editar contenido copiar y pegar',
+  voz: 'voz leer en voz alta audio escuchar lector narrar hablar parlante oir dictar lectura',
 };
 const STOP = new Set('quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));
 const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]+/g, ' ').trim();
