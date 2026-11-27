@@ -123,7 +123,7 @@ export default {
         try {
           await openPdf(file, { allowLocked: true });
         } catch (e) {
-          if (e instanceof NeedsPassword) return { kind: 'fallo', reason: 'Este PDF no está dañado: tiene contraseña. Quítasela primero con la herramienta "Contraseña" y vuelve a intentarlo.' };
+          if (e instanceof NeedsPassword) return { kind: 'fallo', locked: true, reason: 'Este PDF no está dañado: tiene contraseña. Quítasela primero con la herramienta "Contraseña" y vuelve a intentarlo.' };
         }
 
         b.progress(0, 3, 'Reconstruyendo el archivo…');
@@ -157,6 +157,7 @@ export default {
         if (!src) {
           return {
             kind: 'fallo',
+            locked,
             reason: locked
               ? 'Este PDF tiene contraseña. Quítasela primero con la herramienta "Contraseña" y vuelve a intentarlo.'
               : 'El archivo está demasiado dañado: ni siquiera se puede leer una página.',
@@ -212,9 +213,9 @@ export default {
           'div',
           { class: 'repair-result bad' },
           h('div', { class: 'result-icon warn' }, icon('aviso')),
-          h('h2', {}, 'No se pudo reparar'),
+          h('h2', {}, outcome.locked ? 'Este PDF tiene contraseña' : 'No se pudo reparar'),
           h('p', {}, outcome.reason),
-          h('p', { class: 'muted small' }, 'Tu archivo original no se tocó. Si tienes otra copia del documento, prueba con esa.'),
+          outcome.locked ? null : h('p', { class: 'muted small' }, 'Tu archivo original no se tocó. Si tienes otra copia del documento, prueba con esa.'),
         );
       }
       const title = kind === 'imagen' ? `Se recuperaron ${plural(outcome.recovered, 'página', 'páginas')} como imagen` : kind === 'sano' ? 'Este PDF no tenía daños' : 'Se reparó';
