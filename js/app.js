@@ -17,6 +17,7 @@ import recortar from './tools/recortar.js';
 import clave from './tools/clave.js';
 import formulario from './tools/formulario.js';
 import tapar from './tools/tapar.js';
+import escanear from './tools/escanear.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -26,7 +27,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [formulario, tapar];
+const EXTRAS = [escanear, formulario, tapar];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 let appVersion = ''; // la informa el service worker; se muestra al pie del menú

@@ -30,6 +30,7 @@ El menú está en 4 grupos:
 
 | Herramienta | Qué hace |
 |---|---|
+| Escanear | Foto de una hoja (en el celular abre la cámara): detecta la hoja sola, 4 esquinas con lupa para ajustar, la endereza y la limpia (documento B/N, gris, color u original) con vista previa en vivo. Varias hojas, ordenables, y PDF en A4/Carta |
 | Rellenar formulario | Recuadros celestes sobre los campos reales del PDF (texto, casillas, opciones, listas). Opción "que no se pueda cambiar después". Si el PDF no tiene campos, ofrece abrirlo en "Escribir en el PDF" |
 | Tapar datos | Recuadros negros arrastrando sobre la hoja, o "buscar y tapar" un dato en todas las páginas. Lo tapado se borra de verdad: esas páginas quedan como imagen y se quitan los datos ocultos del archivo |
 
@@ -51,6 +52,8 @@ Cada herramienta sigue los mismos 3 pasos visibles arriba: **1 Elige → 2 Revis
 
 ## Publicarlo para otras personas
 
+Publicado en **https://debaq.github.io/pdf-facil/** (GitHub Pages, rama `main`).
+
 Es un sitio estático: sirve cualquier hosting con **https** (GitHub Pages, Netlify, Cloudflare Pages…).
 Todas las rutas son relativas, así que funciona también en una subcarpeta (`usuario.github.io/pdf-facil/`).
 
@@ -71,6 +74,7 @@ menú). La versión en uso se ve al pie del menú.
 - `js/ui.js`: piezas comunes (zona para soltar archivos, ventanas de "trabajando" y "¡listo!", opciones grandes, arrastrar para ordenar).
 - `js/pdf.js`: lectura con pdf.js (miniaturas, que se dibujan solo cuando aparecen en pantalla) y escritura con pdf-lib. Los PDF con restricciones (cifrados sin contraseña de apertura) se desbloquean con qpdf antes de escribirlos.
 - `js/viewer.js`: página en grande + tira de miniaturas; convierte lo que se ve en pantalla a coordenadas del PDF (incluye páginas giradas).
+- `js/scan.js`: motor del escáner sin librerías (detección de la hoja por umbral de Otsu + componente conexa, homografía para enderezar, y "luz del papel" por bloques para quitar sombras).
 - `js/editor.js` + `js/firma-pad.js`: firmar y escribir. `js/compress.js`: achicar solo las imágenes. `js/qpdf.js`: contraseñas.
 - `js/tools/*.js`: una herramienta por archivo.
 - `sw.js` + `sw-precache.js`: funcionamiento sin internet.
