@@ -376,7 +376,7 @@ function paperLight(gray, w, h) {
   };
 }
 
-export const FILTERS = ['documento', 'gris', 'color', 'original'];
+export const FILTERS = ['documento', 'boleta', 'gris', 'color', 'original'];
 
 export const DEFAULT_ADJ = { brillo: 0, contraste: 0 };
 
@@ -411,6 +411,20 @@ export function enhance(canvas, mode, adj = DEFAULT_ADJ) {
   const gray = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) gray[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
   const light = paperLight(gray, w, h);
+  // Boleta: papel térmico con letras pálidas. Se mide cuánto más oscuro que su entorno
+  // (y que el papel) es cada punto, y se empuja fuerte hacia negro.
+  let ink = null, bLo = 0, bSpan = 1;
+  if (mode === 'boleta') {
+    const rr = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rr[y * w + x] = Math.min(1.1, gray[y * w + x] / light(x, y));
+    const sm = boxBlur(rr, w, h, Math.max(1, Math.round(Math.max(w, h) / 1300))); // quita grano
+    const R = Math.max(6, Math.round(Math.max(w, h) / 90));
+    const local = boxBlur(boxBlur(sm, w, h, R), w, h, R);
+    ink = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) ink[i] = Math.max(local[i] - sm[i], (0.9 - sm[i]) * 1.2);
+    bLo = Math.max(0.005, 0.03 + br * 0.0012);
+    bSpan = 0.085 * (1 - ct * 0.012);
+  }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -422,7 +436,10 @@ export function enhance(canvas, mode, adj = DEFAULT_ADJ) {
       } else {
         const r = gray[i] / bg; // 1 = papel, 0 = negro
         let v;
-        if (mode === 'documento') {
+        if (mode === 'boleta') {
+          const t = Math.min(1, Math.max(0, (ink[i] - bLo) / bSpan));
+          v = 255 * (1 - t * t * (3 - 2 * t));
+        } else if (mode === 'documento') {
           const t = Math.min(1, Math.max(0, (r - lo) / span));
           v = 255 * t * t * (3 - 2 * t); // curva suave: papel blanco, tinta negra
         } else {
@@ -430,6 +447,172 @@ export function enhance(canvas, mode, adj = DEFAULT_ADJ) {
           if (linear) v = lin(v);
         }
         d[j] = d[j + 1] = d[j + 2] = v;
+      }
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/**
+ * Quita dedos y sombras pegados a los bordes de la hoja ya enderezada: en una franja de ~6 %
+ * busca manchas más oscuras o de otro color que el papel que las rodea, y SOLO si tocan el borde
+ * de la imagen las rellena con el color del papel cercano. El contenido que no toca el borde queda igual.
+ * Modifica y devuelve el canvas.
+ */
+export function cleanEdges(canvas, strip = 0.06) {
+  const W = canvas.width, H = canvas.height;
+  if (W < 60 || H < 60) return canvas;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  const img = g.getImageData(0, 0, W, H);
+  const d = img.data;
+  // Cuadrícula de celdas (promedio de color): ~3 px por celda a tamaño final
+  const S = Math.max(2, Math.round(Math.max(W, H) / 700));
+  const gw = Math.floor(W / S), gh = Math.floor(H / S);
+  const cell = new Float32Array(gw * gh * 3);
+  const lum = new Float32Array(gw * gh);
+  for (let cy = 0; cy < gh; cy++) {
+    for (let cx = 0; cx < gw; cx++) {
+      let r = 0, gg = 0, b = 0;
+      for (let y = cy * S; y < cy * S + S; y++) {
+        let i = (y * W + cx * S) * 4;
+        for (let x = 0; x < S; x++, i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+      }
+      const n = S * S, o = (cy * gw + cx) * 3;
+      cell[o] = r / n; cell[o + 1] = gg / n; cell[o + 2] = b / n;
+      lum[cy * gw + cx] = 0.299 * cell[o] + 0.587 * cell[o + 1] + 0.114 * cell[o + 2];
+    }
+  }
+  const sx = Math.max(2, Math.round(gw * strip)), sy = Math.max(2, Math.round(gh * strip));
+  const ix0 = sx, ix1 = gw - sx, iy0 = sy, iy1 = gh - sy; // interior [ix0, ix1) x [iy0, iy1)
+  if (ix1 - ix0 < 8 || iy1 - iy0 < 8) return canvas;
+  // Color del papel por bloques del interior: promedio de lo más claro (ignora la tinta)
+  const K = 8;
+  const bw = Math.ceil((ix1 - ix0) / K), bh = Math.ceil((iy1 - iy0) / K);
+  const ref = new Float32Array(bw * bh * 3);
+  const refOk = new Uint8Array(bw * bh);
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      const idx = [];
+      for (let cy = iy0 + by * K; cy < Math.min(iy1, iy0 + (by + 1) * K); cy++) for (let cx = ix0 + bx * K; cx < Math.min(ix1, ix0 + (bx + 1) * K); cx++) idx.push(cy * gw + cx);
+      idx.sort((a, b) => lum[b] - lum[a]);
+      const m = Math.max(1, Math.ceil(idx.length * 0.35));
+      let r = 0, gg = 0, b = 0;
+      for (let k = 0; k < m; k++) { const o = idx[k] * 3; r += cell[o]; gg += cell[o + 1]; b += cell[o + 2]; }
+      const o = (by * bw + bx) * 3;
+      ref[o] = r / m; ref[o + 1] = gg / m; ref[o + 2] = b / m;
+      refOk[by * bw + bx] = 1;
+    }
+  }
+  // Un dedo grande puede llenar bloques enteros: para cada bloque se toma el vecino más claro (radio 3)
+  const ref2 = new Float32Array(ref.length);
+  const bl = (k) => 0.299 * ref[k * 3] + 0.587 * ref[k * 3 + 1] + 0.114 * ref[k * 3 + 2];
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      let best = by * bw + bx;
+      for (let y = Math.max(0, by - 3); y <= Math.min(bh - 1, by + 3); y++) for (let x = Math.max(0, bx - 3); x <= Math.min(bw - 1, bx + 3); x++) if (bl(y * bw + x) > bl(best)) best = y * bw + x;
+      ref2.set(ref.subarray(best * 3, best * 3 + 3), (by * bw + bx) * 3);
+    }
+  }
+  ref.set(ref2);
+  // Papel de referencia global: si lo "claro" del interior no es claro, no hay papel que imitar
+  const gl = [...ref].filter((_, i) => i % 3 === 1).sort((a, b) => a - b)[(bw * bh * 0.5) | 0];
+  if (!(gl > 110)) return canvas;
+  const refAt = (cx, cy) => {
+    const bx = Math.min(bw - 1, Math.floor((Math.min(ix1 - 1, Math.max(ix0, cx)) - ix0) / K));
+    const by = Math.min(bh - 1, Math.floor((Math.min(iy1 - 1, Math.max(iy0, cy)) - iy0) / K));
+    const o = (by * bw + bx) * 3;
+    return [ref[o], ref[o + 1], ref[o + 2]];
+  };
+  const inStrip = (cx, cy) => cx < sx || cx >= gw - sx || cy < sy || cy >= gh - sy;
+  // Los dedos y sombras pasan de la franja: más adentro (hasta ~16 %) solo se sigue lo que tiene color de piel
+  // o lo oscuro y liso (una sombra es suave; la letra, no)
+  const ex = Math.round(gw * 0.16), ey = Math.round(gh * 0.16);
+  const inZone = (cx, cy) => cx < ex || cx >= gw - ex || cy < ey || cy >= gh - ey;
+  const stain = new Uint8Array(gw * gh);
+  for (let cy = 0; cy < gh; cy++) {
+    for (let cx = 0; cx < gw; cx++) {
+      if (!inZone(cx, cy)) continue;
+      const rf = refAt(cx, cy), o = (cy * gw + cx) * 3;
+      const rl = 0.299 * rf[0] + 0.587 * rf[1] + 0.114 * rf[2];
+      const q0 = cell[o] / rf[0], q1 = cell[o + 1] / rf[1], q2 = cell[o + 2] / rf[2];
+      const tinted = Math.max(q0, q1, q2) - Math.min(q0, q1, q2) > 0.14;
+      let dark = false;
+      if (lum[cy * gw + cx] < rl * 0.88) {
+        if (inStrip(cx, cy)) dark = true;
+        else {
+          let mn = 999, mx = 0;
+          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+            const v = lum[Math.min(gh - 1, Math.max(0, cy + dy)) * gw + Math.min(gw - 1, Math.max(0, cx + dx))];
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+          }
+          dark = mx - mn < 22;
+        }
+      }
+      if (dark || tinted) stain[cy * gw + cx] = 1;
+    }
+  }
+  // Solo las manchas que tocan el borde de la imagen (flood fill desde el borde)
+  const fill = new Uint8Array(gw * gh);
+  const stack = new Int32Array(gw * gh);
+  let sp = 0;
+  const push = (p) => { if (stain[p] && !fill[p]) { fill[p] = 1; stack[sp++] = p; } };
+  for (let x = 0; x < gw; x++) { push(x); push((gh - 1) * gw + x); }
+  for (let y = 0; y < gh; y++) { push(y * gw); push(y * gw + gw - 1); }
+  while (sp) {
+    const p = stack[--sp];
+    const x = p % gw, y = (p / gw) | 0;
+    if (x > 0) push(p - 1);
+    if (x < gw - 1) push(p + 1);
+    if (y > 0) push(p - gw);
+    if (y < gh - 1) push(p + gw);
+  }
+  // Si casi toda la franja (los 4 lados) es "mancha", no son dedos ni sombras: no hay papel que imitar
+  let strips = 0, bad = 0;
+  for (let cy = 0; cy < gh; cy++) for (let cx = 0; cx < gw; cx++) if (inStrip(cx, cy)) { strips++; bad += fill[cy * gw + cx]; }
+   if (!bad || bad / strips > 0.6) return canvas;
+  // Dos máscaras suaves: "fuerte" (la mancha, un poco más ancha: se rellena con papel) y
+  // "amplia" (alrededor: se aclara la sombra, sin borrar la letra que haya dentro).
+  const spread = (r, k) => {
+    let m = new Float32Array(gw * gh);
+    for (let i = 0; i < m.length; i++) m[i] = fill[i];
+    for (let it = 0; it < r; it++) {
+      const n = new Float32Array(gw * gh);
+      for (let cy = 0; cy < gh; cy++) for (let cx = 0; cx < gw; cx++) {
+        if (m[cy * gw + cx]) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < gw && y < gh) n[y * gw + x] = 1; } }
+      }
+      m = n;
+    }
+    m = boxBlur(boxBlur(m, gw, gh, 1), gw, gh, 1);
+    for (let i = 0; i < m.length; i++) m[i] = Math.min(1, m[i] * k);
+    return m;
+  };
+  const aStrong = spread(1, 1.4), aWide = spread(5, 1.4);
+  for (let cy = 0; cy < gh; cy++) {
+    for (let cx = 0; cx < gw; cx++) {
+      const as = aStrong[cy * gw + cx], aw = aWide[cy * gw + cx];
+      if (aw < 0.02) continue;
+      const rf = refAt(cx, cy);
+      // Lo más claro alrededor (5×5 celdas) = cómo se ve el papel aquí; ref / eso = cuánto aclarar
+      const gain = [1, 1, 1];
+      for (let c = 0; c < 3; c++) {
+        let mx = 1;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const v = cell[(Math.min(gh - 1, Math.max(0, cy + dy)) * gw + Math.min(gw - 1, Math.max(0, cx + dx))) * 3 + c];
+          if (v > mx) mx = v;
+        }
+        gain[c] = Math.min(3, Math.max(1, rf[c] / mx));
+      }
+      const x1 = cx === gw - 1 ? W : (cx + 1) * S, y1 = cy === gh - 1 ? H : (cy + 1) * S;
+      for (let y = cy * S; y < y1; y++) {
+        let i = (y * W + cx * S) * 4;
+        for (let x = cx * S; x < x1; x++, i += 4) {
+          for (let c = 0; c < 3; c++) {
+            const v = Math.min(255, d[i + c] * (1 + (gain[c] - 1) * aw));
+            d[i + c] = v + (rf[c] - v) * as;
+          }
+        }
       }
     }
   }
@@ -451,7 +634,9 @@ export function rotateCanvas(canvas, deg) {
   return c;
 }
 
-/** Foto + { quad, extra, mode, adj, rotate } → canvas final. */
-export function processPage(photo, { quad, extra, mode, adj, rotate = 0 }, maxSide) {
-  return rotateCanvas(enhance(warp(photo, quad, maxSide, extra), mode, adj), rotate);
+/** Foto + { quad, extra, mode, adj, rotate, clean } → canvas final. */
+export function processPage(photo, { quad, extra, mode, adj, rotate = 0, clean = false }, maxSide) {
+  const flat = warp(photo, quad, maxSide, extra);
+  if (clean && mode !== 'original') cleanEdges(flat);
+  return rotateCanvas(enhance(flat, mode, adj), rotate);
 }

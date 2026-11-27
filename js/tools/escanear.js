@@ -2,7 +2,7 @@
 import { h, icon, newId, plural, toast, nextFrame, UserError } from '../util.js';
 import { pdfBlob, canvasToBlob, isImageFile } from '../pdf.js';
 import { runJob, finish, makeSortable, tip, choice, showError, bindDrop } from '../ui.js';
-import { loadPhoto, detectQuad, processPage, rotateCanvas, outline, SIDES, DEFAULT_ADJ } from '../scan.js';
+import { loadPhoto, detectQuad, defaultQuad, processPage, rotateCanvas, outline, SIDES, DEFAULT_ADJ } from '../scan.js';
 import { capturePhoto, hasCamera } from '../camara.js';
 
 const SHEETS = { a4: [595.28, 841.89], carta: [612, 792] };
@@ -46,6 +46,7 @@ function looksLikeCard(photo, q) {
 const modeFor = (photo, q, mode) => (looksLikeCard(photo, q) && mode === 'documento' ? 'color' : mode);
 const MODES = [
   { value: 'documento', label: 'Documento', desc: 'Blanco y negro nítido' },
+  { value: 'boleta', label: 'Boleta', desc: 'Letra pálida, bien negra' },
   { value: 'gris', label: 'Gris', desc: 'Suave, para fotos' },
   { value: 'color', label: 'Color', desc: 'Con sus colores' },
   { value: 'original', label: 'Sin cambios', desc: 'Solo enderezada' },
@@ -78,14 +79,21 @@ export default {
     let layout = null; // { sig, sheets }
     let lastMode = 'documento';
     let lastAdj = { ...DEFAULT_ADJ };
+    let lastClean = true; // quitar dedos y sombras de los bordes
 
     // ---------- Entradas de fotos ----------
     const camInput = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
     const galInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-    camInput.addEventListener('change', () => {
+    // cont = flujo continuo (sin editor entre foto y foto); si no, una sola con el editor de bordes
+    let cont = true;
+    camInput.addEventListener('change', async () => {
       const f = camInput.files[0];
       camInput.value = '';
-      if (f) editNew(f);
+      if (!f) return;
+      if (cont) {
+        await addMany([f], { silent: true });
+        showCont();
+      } else editNew(f);
     });
     galInput.addEventListener('change', () => {
       const fs = [...galInput.files].filter(isImageFile);
@@ -93,23 +101,38 @@ export default {
       if (fs.length === 1) editNew(fs[0]);
       else if (fs.length) addMany(fs);
     });
+    /** Escanear seguidas: en el PC la cámara queda abierta; en el celular se vuelve a abrir con un toque. */
     const takePhoto = async () => {
+      cont = true;
       if (touch) return camInput.click();
       if (!webcam) return galInput.click();
+      const f = await capturePhoto({ many: true });
+      if (Array.isArray(f) && f.length) {
+        await addMany(f, { silent: true });
+        finishBatch();
+      }
+    };
+    /** Una sola foto, con el editor de bordes antes de guardarla. */
+    const takeOne = async () => {
+      cont = false;
+      if (touch) return camInput.click();
       const f = await capturePhoto();
       if (f) editNew(f);
     };
+    /** Al terminar de sacar fotos: si son solo cédulas, directo a armar las hojas. */
+    const finishBatch = () => (pages.length && sheet !== 'foto' && pages.every((p) => realSize(p)) ? showLayout() : showList());
     const pickPhotos = () => galInput.click();
 
     /** Varias fotos de una vez: se procesan solas; después se puede ajustar cada una. */
-    async function addMany(files) {
+    async function addMany(files, { silent = false } = {}) {
       await runJob('Escaneando las fotos…', async (b) => {
         for (let i = 0; i < files.length; i++) {
           b.progress(i, files.length, `Foto ${i + 1} de ${files.length}`);
           try {
             const photo = await readPhoto(files[i], 3000);
             const quad = detectQuad(photo);
-            const page = { id: newId(), file: files[i], quad, mode: modeFor(photo, quad, lastMode), adj: { ...lastAdj }, rotate: 0 };
+            const isCard = looksLikeCard(photo, quad);
+            const page = { id: newId(), file: files[i], quad, mode: modeFor(photo, quad, lastMode), adj: { ...lastAdj }, rotate: 0, clean: lastClean && !isCard, review: JSON.stringify(quad) === JSON.stringify(defaultQuad()) };
             await bake(page, photo);
             pages.push(page);
           } catch (e) {
@@ -118,6 +141,7 @@ export default {
           await nextFrame();
         }
       });
+      if (silent) return;
       showList();
       if (files.length > 1) toast('Listo. Toca una hoja si quieres ajustar sus bordes.', 'ok');
     }
@@ -125,8 +149,8 @@ export default {
     /** Procesa a resolución final y guarda como JPEG (no se guardan imágenes gigantes en memoria). */
     async function bake(page, photo) {
       photo ??= await readPhoto(page.file, 3000);
-      const c = processPage(photo, { quad: page.quad, extra: page.extra, mode: page.mode, adj: page.adj }, 2480);
-      page.blob = await canvasToBlob(c, 'image/jpeg', page.mode === 'documento' || page.mode === 'gris' ? 0.82 : 0.86);
+      const c = processPage(photo, { quad: page.quad, extra: page.extra, mode: page.mode, adj: page.adj, clean: page.clean && page.kind !== 'tarjeta' }, 2480);
+      page.blob = await canvasToBlob(c, 'image/jpeg', ['documento', 'boleta', 'gris'].includes(page.mode) ? 0.82 : 0.86);
       page.w = c.width;
       page.h = c.height;
       page.kind ??= guessKind(c.width, c.height);
@@ -151,7 +175,7 @@ export default {
       });
       if (!photo) return;
       const quad = detectQuad(photo);
-      openEditor({ id: newId(), file, quad, mode: modeFor(photo, quad, lastMode), adj: { ...lastAdj }, rotate: 0 }, photo, true);
+      openEditor({ id: newId(), file, quad, mode: modeFor(photo, quad, lastMode), adj: { ...lastAdj }, rotate: 0, clean: lastClean && !looksLikeCard(photo, quad) }, photo, true);
     }
 
     async function editExisting(page) {
@@ -166,6 +190,7 @@ export default {
       const adj = { ...DEFAULT_ADJ, ...(page.adj || lastAdj) };
       let mode = page.mode;
       let rotate = page.rotate;
+      let clean = page.clean ?? lastClean;
       const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
       // Foto con el contorno de la hoja
@@ -308,7 +333,7 @@ export default {
       // Vista previa del resultado
       const preview = h('canvas', { class: 'scan-preview' });
       let prevTimer;
-      const state = () => ({ quad, extra, mode, adj, rotate });
+      const state = () => ({ quad, extra, mode, adj, rotate, clean });
       const updatePreview = (delay = 60) => {
         clearTimeout(prevTimer);
         prevTimer = setTimeout(() => {
@@ -320,7 +345,12 @@ export default {
       };
       updatePreview();
 
-      const modes = choice(MODES, mode, (v) => { mode = v; updatePreview(); }, { className: 'compact scan-modes' });
+      const cleanBox = h('input', { type: 'checkbox', checked: clean });
+      const cleanRow = h('label', { class: 'check-row scan-clean', title: 'Borra dedos y sombras oscuras que quedaron pegados al borde de la hoja' }, cleanBox, h('span', {}, 'Limpiar bordes (dedos y sombras)'));
+      const syncClean = () => (cleanRow.hidden = mode === 'original');
+      cleanBox.addEventListener('change', () => { clean = cleanBox.checked; updatePreview(); });
+      const modes = choice(MODES, mode, (v) => { mode = v; syncClean(); updatePreview(); }, { className: 'compact scan-modes' });
+      syncClean();
 
       // Brillo y contraste
       const slider = (key, label, left, right) => {
@@ -377,13 +407,15 @@ export default {
         h('button', { class: 'btn btn-soft btn-sm', onClick: () => { rotate = (rotate + 90) % 360; updatePreview(); } }, icon('girar'), 'Girar'),
         h('h3', { class: 'scan-modes-title' }, 'Cómo se ve'),
         modes,
+        cleanRow,
         h('div', { class: 'sliders' }, sBr.el, sCt.el, h('button', { class: 'btn btn-ghost btn-sm', onClick: resetAdj }, icon('deshacer'), 'Restablecer')),
       );
       shell.main.replaceChildren(h('section', { class: 'scan-editor' }, left, right));
 
       const done = async () => {
         const ok = await runJob('Enderezando y limpiando…', async () => {
-          Object.assign(page, { quad, extra, mode, rotate, adj: { ...adj } });
+          Object.assign(page, { quad, extra, mode, rotate, clean, review: false, adj: { ...adj } });
+          if (!looksLikeCard(photo, quad)) lastClean = clean;
           if (!looksLikeCard(photo, quad)) lastMode = mode;
           lastAdj = { ...adj };
           await bake(page);
@@ -417,11 +449,12 @@ export default {
         cmRow.hidden = p.kind !== 'otro';
         refreshActions();
         // Una cédula en blanco y negro duro pierde la foto: pasarla a color.
-        if (p.kind === 'tarjeta' && p.mode === 'documento') {
-          p.mode = 'color';
-          runJob('Pasando a color…', () => bake(p)).then(() => {
+        if (p.kind === 'tarjeta' && (p.mode === 'documento' || p.clean)) {
+          const toColor = p.mode === 'documento';
+          if (toColor) p.mode = 'color';
+          runJob(toColor ? 'Pasando a color…' : 'Ajustando…', () => bake(p)).then(() => {
             showList();
-            toast('La pasé a color. Puedes cambiarlo tocando la imagen.', 'ok');
+            if (toColor) toast('La pasé a color. Puedes cambiarlo tocando la imagen.', 'ok');
           });
         }
       });
@@ -440,6 +473,46 @@ export default {
       );
     }
 
+    /** Cambia el modo de TODAS las hojas de una vez (vuelve a procesarlas desde la foto). */
+    function allModes() {
+      const same = pages.length && pages.every((p) => p.mode === pages[0].mode) ? pages[0].mode : '';
+      return choice(MODES, same, async (v) => {
+        lastMode = v;
+        await runJob('Cambiando cómo se ven…', async (b) => {
+          for (let i = 0; i < pages.length; i++) {
+            b.progress(i, pages.length, `Hoja ${i + 1} de ${pages.length}`);
+            pages[i].mode = v;
+            await bake(pages[i]);
+            await nextFrame();
+          }
+        });
+        showList();
+      }, { className: 'compact scan-modes scan-modes-all' });
+    }
+
+    /** Pantalla entre foto y foto en el celular: la cámara solo se abre con un toque. */
+    function showCont() {
+      if (!pages.length) return showStart();
+      shell.setStep(1);
+      const last = pages[pages.length - 1];
+      shell.main.replaceChildren(
+        h(
+          'section',
+          { class: 'work scan-cont' },
+          h('div', { class: 'scan-cont-last' }, h('img', { src: last.thumb, alt: 'Última hoja', style: { transform: last.rotate ? `rotate(${last.rotate}deg)` : '' } })),
+          h('p', { class: 'scan-cont-count' }, plural(pages.length, 'escaneo', 'escaneos')),
+          last.review && h('p', { class: 'scan-cont-warn' }, 'No se vieron bien los bordes de esta. Después la ajustas.'),
+          h('button', { class: 'btn btn-primary btn-lg scan-another', onClick: () => { cont = true; camInput.click(); } }, icon('camara'), 'Siguiente foto'),
+          camInput,
+          galInput,
+        ),
+      );
+      shell.setActions(
+        h('button', { class: 'btn btn-ghost', onClick: () => { pages.pop(); showCont(); } }, icon('deshacer'), 'Repetir la última'),
+        h('button', { class: 'btn btn-primary btn-lg', onClick: finishBatch }, icon('check'), 'Terminar'),
+      );
+    }
+
     function showList() {
       if (!pages.length) return showStart();
       shell.setStep(2);
@@ -450,6 +523,7 @@ export default {
             { class: `page-card sortable-item${p.rotate % 180 ? ' rotated-side' : ''}`, 'data-id': p.id },
             h('button', { class: 'thumb-wrap no-drag scan-thumb-btn', title: 'Ajustar bordes', onClick: () => editExisting(p) }, h('div', { class: 'thumb', style: { transform: p.rotate ? `rotate(${p.rotate}deg)` : '' } }, h('img', { src: p.thumb, alt: `Hoja ${i + 1}`, draggable: 'false' }))),
             h('p', { class: 'page-label' }, `Escaneo ${i + 1}`),
+            p.review && h('button', { class: 'scan-review no-drag', onClick: () => editExisting(p) }, icon('recortar'), 'Revisa los bordes'),
             kindPicker(p),
             h(
               'div',
@@ -468,11 +542,11 @@ export default {
         h(
           'div',
           { class: 'toolbar' },
-          h('button', { class: 'btn btn-primary', onClick: canShoot ? takePhoto : pickPhotos }, icon(canShoot ? 'camara' : 'fotos'), canShoot ? 'Sacar otra foto' : 'Agregar otra foto'),
+          h('button', { class: `btn btn-primary${touch ? ' btn-lg scan-another' : ''}`, onClick: canShoot ? takePhoto : pickPhotos }, icon(canShoot ? 'camara' : 'fotos'), canShoot ? (touch ? 'Sacar otra hoja' : 'Sacar otra foto') : 'Agregar otra foto'),
           canShoot && h('button', { class: 'btn btn-soft', onClick: pickPhotos }, icon('fotos'), touch ? 'Elegir de la galería' : 'Elegir fotos'),
         ),
         grid,
-        h('div', { class: 'options' }, h('div', { class: 'option-group' }, h('h3', {}, 'Tamaño de la hoja'), choice(
+        h('div', { class: 'options' }, h('div', { class: 'option-group' }, h('h3', {}, 'Cómo se ven (todas)'), allModes()), h('div', { class: 'option-group' }, h('h3', {}, 'Tamaño de la hoja'), choice(
           [
             { value: 'a4', label: 'A4' },
             { value: 'carta', label: 'Carta' },
@@ -687,13 +761,14 @@ export default {
         h('div', { class: 'dropzone-icon' }, icon('escanear')),
         h('p', { class: 'dropzone-title' }, canShoot ? 'Saca una foto a la hoja' : 'Elige la foto de una hoja'),
         h('div', { class: 'scan-start-actions' },
-          canShoot && h('button', { class: 'btn btn-primary btn-lg', onClick: takePhoto }, icon('camara'), touch ? 'Sacar foto' : 'Usar la cámara'),
+          canShoot && h('button', { class: 'btn btn-primary btn-lg', onClick: takePhoto }, icon('camara'), 'Escanear varias seguidas'),
+          canShoot && h('button', { class: 'btn btn-soft btn-lg', onClick: takeOne }, icon('recortar'), 'Una sola, con ajustes'),
           h('button', { class: `btn ${canShoot ? 'btn-soft' : 'btn-primary'} btn-lg`, onClick: pickPhotos }, icon('fotos'), touch ? 'Elegir de la galería' : 'Elegir fotos'),
         ),
         h('ul', { class: 'scan-tips' },
           h('li', {}, 'Pon la hoja sobre una mesa oscura.'),
           h('li', {}, 'Con buena luz, y que se vea la hoja entera.'),
-          h('li', {}, canShoot ? 'Después puedes agregar más hojas.' : 'Desde el celular se abre la cámara directo.')),
+          h('li', {}, canShoot ? 'Saca todas las hojas seguidas. Los ajustes se hacen al final.' : 'Desde el celular se abre la cámara directo.')),
         camInput,
         galInput,
       );
