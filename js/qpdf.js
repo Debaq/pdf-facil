@@ -54,3 +54,9 @@ export async function encrypt(bytes, password) {
   if (r.out && r.code !== 2) return r.out;
   throw new UserError('No se pudo poner la contraseña a este PDF.');
 }
+
+/** Reescribe el PDF limpio (índice interno nuevo, sin objetos sueltos). */
+export async function rewrite(bytes) {
+  const r = await run(['--object-streams=generate', '/in.pdf', '/out.pdf'], bytes);
+  return r.out && r.code !== 2 ? r.out : bytes;
+}

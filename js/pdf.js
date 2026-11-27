@@ -179,3 +179,17 @@ export const pdfBlob = (bytes) => new Blob([bytes], { type: 'application/pdf' })
 export function canvasToBlob(canvas, type = 'image/jpeg', quality = 0.9) {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('canvas vacío'))), type, quality));
 }
+
+/** Campos de formulario (widgets) de una página, según pdf.js. */
+export async function pageFields(src, pageNum) {
+  const page = await src.doc.getPage(pageNum);
+  const anns = await page.getAnnotations({ intent: 'display' });
+  return anns.filter((a) => a.annotationType === 20 && a.fieldName && ['Tx', 'Btn', 'Ch'].includes(a.fieldType) && !a.pushButton);
+}
+
+/** Trozos de texto de una página con su posición (coordenadas PDF). */
+export async function pageTextItems(src, pageNum) {
+  const page = await src.doc.getPage(pageNum);
+  const tc = await page.getTextContent();
+  return tc.items.filter((it) => it.str);
+}

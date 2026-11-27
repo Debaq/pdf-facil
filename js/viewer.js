@@ -101,3 +101,6 @@ export const toPdf = (vp, x, y) => {
   const [px, py] = vp.convertToPdfPoint(x, y);
   return { x: px, y: py };
 };
+
+/** Recuadro del PDF [x1, y1, x2, y2] → recuadro tal como se ve (puntos, origen arriba-izquierda). */
+export const rectToView = (vp, [x1, y1, x2, y2]) => [...vp.convertToViewportPoint(x1, y1), ...vp.convertToViewportPoint(x2, y2)];

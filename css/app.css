@@ -148,10 +148,21 @@ button { font: inherit; color: inherit; }
 .tool-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: color-mix(in srgb, var(--tool) 40%, white); }
 .tool-card-icon { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 18px; background: color-mix(in srgb, var(--tool) 13%, white); color: var(--tool); }
 .tool-card-icon .ico { width: 34px; height: 34px; }
+.tool-card.off { opacity: 0.4; filter: grayscale(0.6); }
+.extras { margin-top: 30px; }
+.extras-summary { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 18px; background: var(--card); border: 2px dashed var(--line); cursor: pointer; list-style: none; font-weight: 800; font-size: 1.1rem; }
+.extras-summary::-webkit-details-marker { display: none; }
+.extras-summary small { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
+.extras-summary:hover { border-color: #c9bcb1; }
+.extras-arrow { margin-left: auto; transition: transform 0.2s; color: var(--muted); }
+.extras[open] .extras-arrow { transform: rotate(90deg); }
+.extras[open] .extras-summary { margin-bottom: 14px; }
+.continue-btn { width: 100%; margin-top: 4px; }
 .tool-card-text { display: flex; flex-direction: column; min-width: 0; }
 .tool-card strong { font-size: 1.22rem; }
 .tool-card small { font-size: 0.97rem; color: var(--muted); line-height: 1.35; }
 .menu-foot { text-align: center; margin-top: 36px; }
+.app-version { text-align: center; margin-top: 4px; font-size: 0.75rem; opacity: 0.6; }
 .pending { display: flex; align-items: center; gap: 12px; max-width: 720px; margin: -8px auto 24px; padding: 14px 18px; background: #fff4d6; border: 2px solid #f3d27a; border-radius: var(--radius); }
 .pending .ico { color: var(--warn); width: 28px; height: 28px; }
 
@@ -473,6 +484,27 @@ button { font: inherit; color: inherit; }
 .sig-row { display: flex; align-items: center; gap: 12px; }
 .sig-photo-preview { width: 100%; min-height: 160px; display: grid; place-items: center; padding: 16px; border: 2px dashed #c9bcb1; border-radius: 16px; background: repeating-conic-gradient(#f4efe9 0 25%, #fff 0 50%) 50% / 20px 20px; text-align: center; }
 .sig-photo-preview img { max-width: 100%; max-height: 200px; }
+
+/* Rellenar formulario */
+.ff { position: absolute; box-sizing: border-box; margin: 0; border: 1.5px solid color-mix(in srgb, var(--tool) 55%, white); border-radius: 3px; background: color-mix(in srgb, var(--tool) 13%, transparent); font-family: Helvetica, Arial, "Liberation Sans", sans-serif; color: #111; transition: background .15s, box-shadow .15s; }
+.ff:hover { background: color-mix(in srgb, var(--tool) 22%, transparent); }
+.ff:focus { outline: none; background: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tool) 45%, transparent); }
+.ff:disabled { opacity: .4; }
+.ff-text { padding: 0 3px; }
+textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
+.ff-check, .ff-radio { display: grid; place-items: center; padding: 0; cursor: pointer; color: transparent; }
+.ff-check .ico { width: 85%; height: 85%; }
+.ff-check.on { color: #111; background: #fff; }
+.ff-radio { border-radius: 50%; }
+.ff-radio span { width: 55%; height: 55%; border-radius: 50%; }
+.ff-radio.on span { background: #111; }
+.ff-select { padding: 0 2px; cursor: pointer; }
+
+/* Tapar datos */
+.stage-layer.drawable { cursor: crosshair; }
+.redact { position: absolute; background: #000; outline: 2px solid color-mix(in srgb, var(--danger) 70%, white); outline-offset: 1px; }
+.redact.drawing { background: rgba(0, 0, 0, 0.6); outline-style: dashed; }
+.redact:hover .item-del { display: grid; }
 
 /* Contraseña / OCR */
 .pass-field { display: flex; align-items: center; gap: 8px; }

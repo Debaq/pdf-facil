@@ -181,6 +181,7 @@ export function showError(e) {
  */
 export function finish({ blob, name, extra, onMore, onMenu }) {
   download(blob, name);
+  const isPdf = name.toLowerCase().endsWith('.pdf');
   const m = modal(
     h(
       'div',
@@ -191,12 +192,26 @@ export function finish({ blob, name, extra, onMore, onMenu }) {
       h('p', { class: 'result-file' }, icon(name.endsWith('.zip') ? 'zip' : 'descargar'), h('strong', {}, name), h('span', {}, formatSize(blob.size))),
       extra,
       h('p', { class: 'muted small' }, 'Lo encuentras en tu carpeta de Descargas.'),
+      // Encadenar: el resultado pasa a otra herramienta sin tener que volver a cargarlo.
+      isPdf &&
+        h(
+          'button',
+          {
+            class: 'btn btn-primary btn-lg continue-btn',
+            onClick: () => {
+              m.close();
+              document.dispatchEvent(new CustomEvent('pdffacil:continuar', { detail: { file: new File([blob], name, { type: 'application/pdf' }) } }));
+            },
+          },
+          icon('flecha'),
+          'Seguir con este PDF en otra herramienta',
+        ),
       h(
         'div',
         { class: 'result-actions' },
         h('button', { class: 'btn btn-soft', onClick: () => download(blob, name) }, icon('descargar'), 'Descargar otra vez'),
         h('button', { class: 'btn btn-soft', onClick: () => { m.close(); onMore?.(); } }, 'Seguir editando'),
-        h('button', { class: 'btn btn-primary', onClick: () => { m.close(); onMenu?.(); } }, 'Hacer otra cosa'),
+        h('button', { class: isPdf ? 'btn btn-soft' : 'btn btn-primary', onClick: () => { m.close(); onMenu?.(); } }, 'Volver al menú'),
       ),
     ),
   );

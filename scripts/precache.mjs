@@ -26,4 +26,7 @@ const version = hash.digest('hex').slice(0, 12);
 
 const list = ['./', ...files].map((f) => `  '${f.split('\\').join('/')}',`).join('\n');
 writeFileSync(join(root, 'sw-precache.js'), `// Generado por scripts/precache.mjs. No editar a mano.\nself.PRECACHE_VERSION = '${version}';\nself.PRECACHE = [\n${list}\n];\n`);
-console.log(`sw-precache.js: ${files.length} archivos, versión ${version}`);
+const swPath = join(root, 'sw.js');
+const sw = readFileSync(swPath, 'utf8').replace(/^const VERSION = '[^']*'; \/\/ VERSION$/m, `const VERSION = '${version}'; // VERSION`);
+writeFileSync(swPath, sw);
+console.log(`sw-precache.js y sw.js: ${files.length} archivos, versión ${version}`);

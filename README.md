@@ -26,6 +26,17 @@ El menú está en 4 grupos:
 | | Recortar márgenes | Recuadro con asas sobre la hoja, "Quitar bordes blancos solo", igual en todas o cada página distinta |
 | | Contraseña | Si el PDF tiene contraseña, la quita (sabiéndola); si no, le pone una (AES-256) |
 
+**Más herramientas** (sección plegable al final del menú, para no recargar la pantalla principal):
+
+| Herramienta | Qué hace |
+|---|---|
+| Rellenar formulario | Recuadros celestes sobre los campos reales del PDF (texto, casillas, opciones, listas). Opción "que no se pueda cambiar después". Si el PDF no tiene campos, ofrece abrirlo en "Escribir en el PDF" |
+| Tapar datos | Recuadros negros arrastrando sobre la hoja, o "buscar y tapar" un dato en todas las páginas. Lo tapado se borra de verdad: esas páginas quedan como imagen y se quitan los datos ocultos del archivo |
+
+**Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
+menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese
+archivo se ven apagadas.
+
 Firmar, escribir, numerar y la marca de agua respetan las páginas giradas (lo que se ve en pantalla es lo que queda en el PDF).
 
 Cada herramienta sigue los mismos 3 pasos visibles arriba: **1 Elige → 2 Revisa → 3 Descarga**.
@@ -49,7 +60,9 @@ Todas las rutas son relativas, así que funciona también en una subcarpeta (`us
 node scripts/precache.mjs
 ```
 
-Eso reescribe `sw-precache.js` con una versión nueva y la app instalada se actualiza sola la próxima vez que se abra con internet.
+Eso reescribe `sw.js` y `sw-precache.js` con una versión nueva. La app instalada busca actualizaciones al abrirse, al volver a
+su ventana y cada 30 minutos; cuando llega una, se recarga sola (si la persona está a mitad de un trabajo, espera a que vuelva al
+menú). La versión en uso se ve al pie del menú.
 
 ## Cómo está hecho
 

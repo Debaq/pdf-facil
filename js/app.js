@@ -15,6 +15,8 @@ import marca from './tools/marca.js';
 import ocr from './tools/ocr.js';
 import recortar from './tools/recortar.js';
 import clave from './tools/clave.js';
+import formulario from './tools/formulario.js';
+import tapar from './tools/tapar.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -23,8 +25,11 @@ const GROUPS = [
   { title: 'Convertir', tools: [fotos, pdfafoto, ocr] },
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
-const TOOLS = GROUPS.flatMap((g) => g.tools);
+// Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
+const EXTRAS = [formulario, tapar];
+const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
+let appVersion = ''; // la informa el service worker; se muestra al pie del menú
 
 // ---------- Instalación ----------
 let installPrompt = null;
@@ -85,10 +90,23 @@ if ('launchQueue' in window) {
   });
 }
 
+// "Seguir con este PDF en otra herramienta" (desde la pantalla de ¡Listo!)
+let pendingIsResult = false;
+document.addEventListener('pdffacil:continuar', (e) => {
+  pendingFiles = [e.detail.file];
+  pendingIsResult = true;
+  const target = e.detail.tool ? `#/${e.detail.tool}` : '#/menu'; // una herramienta puede derivar a otra
+  if (location.hash === target) render();
+  else location.hash = target;
+});
+
+const acceptsFile = (tool, f) => (tool.accepts === 'image' ? isImageFile(f) : /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+
 function takeFiles(tool) {
   if (!pendingFiles) return undefined;
-  const files = pendingFiles.filter((f) => (tool.accepts === 'image' ? isImageFile(f) : /\.pdf$/i.test(f.name) || f.type === 'application/pdf'));
+  const files = pendingFiles.filter((f) => acceptsFile(tool, f));
   pendingFiles = null;
+  pendingIsResult = false;
   return files;
 }
 
@@ -123,23 +141,36 @@ function landing() {
 
 function menu() {
   document.title = 'PDF Fácil';
+  const names = pendingFiles?.length ? (pendingFiles.length === 1 ? pendingFiles[0].name : `${pendingFiles.length} archivos`) : '';
   const banner = pendingFiles?.length
-    ? h('div', { class: 'pending' }, icon('descargar'), h('p', {}, 'Abriste ', h('strong', {}, pendingFiles.length === 1 ? pendingFiles[0].name : `${pendingFiles.length} archivos`), '. ¿Qué quieres hacer con ', pendingFiles.length === 1 ? 'él' : 'ellos', '?'))
-    : null;
-  const grid = GROUPS.map((g) =>
-    h(
-      'section',
-      { class: 'tool-group' },
-      h('h2', { class: 'group-title' }, g.title),
-      h(
+    ? h(
         'div',
-        { class: 'tool-grid' },
-        g.tools.map((t) =>
-          h('a', { class: 'tool-card', href: `#/${t.id}`, style: { '--tool': t.color } }, h('span', { class: 'tool-card-icon' }, icon(t.icon)), h('span', { class: 'tool-card-text' }, h('strong', {}, t.title), h('small', {}, t.desc))),
-        ),
-      ),
-    ),
+        { class: 'pending' },
+        icon(pendingIsResult ? 'flecha' : 'descargar'),
+        h('p', {}, pendingIsResult ? 'Sigues con ' : 'Abriste ', h('strong', {}, names), pendingIsResult ? '. ¿Qué hacemos ahora?' : `. ¿Qué quieres hacer con ${pendingFiles.length === 1 ? 'él' : 'ellos'}?`),
+        h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { pendingFiles = null; pendingIsResult = false; render(); } }, 'Soltar'),
+      )
+    : null;
+  const card = (t) => {
+    const off = pendingFiles?.length && !pendingFiles.some((f) => acceptsFile(t, f));
+    return h(
+      'a',
+      { class: `tool-card${off ? ' off' : ''}`, href: `#/${t.id}`, style: { '--tool': t.color }, title: off ? 'Esta herramienta no usa ese tipo de archivo' : null },
+      h('span', { class: 'tool-card-icon' }, icon(t.icon)),
+      h('span', { class: 'tool-card-text' }, h('strong', {}, t.title), h('small', {}, t.desc)),
+    );
+  };
+  const extras = h(
+    'details',
+    { class: 'tool-group extras', open: localStorage.getItem('pdffacil.extras') === '1' },
+    h('summary', { class: 'extras-summary' }, h('span', {}, 'Más herramientas'), h('small', {}, `${EXTRAS.length} más`), icon('flecha', 'extras-arrow')),
+    h('div', { class: 'tool-grid' }, EXTRAS.map(card)),
   );
+  extras.addEventListener('toggle', () => localStorage.setItem('pdffacil.extras', extras.open ? '1' : '0'));
+  const grid = [
+    ...GROUPS.map((g) => h('section', { class: 'tool-group' }, h('h2', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card)))),
+    extras,
+  ];
   const root = h(
     'div',
     { class: 'menu' },
@@ -153,6 +184,7 @@ function menu() {
     banner,
     grid,
     h('p', { class: 'menu-foot muted small' }, icon('candado', 'inline'), ' Tus archivos nunca salen de tu equipo.'),
+    h('p', { class: 'app-version muted small' }, appVersion ? `versión ${appVersion}` : ''),
   );
   // Si sueltan archivos en el menú, se guardan y se pide elegir herramienta.
   bindDrop(root, (fl) => {
@@ -187,7 +219,10 @@ function render() {
 }
 const route = render;
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => {
+  render();
+  applyUpdateIfIdle();
+});
 // Evita que el navegador abra un archivo soltado fuera de una zona válida.
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
@@ -195,6 +230,39 @@ window.addEventListener('drop', (e) => e.preventDefault());
 render();
 
 // ---------- Funcionar sin internet ----------
+// ---------- Actualizaciones ----------
+// Al publicar una versión nueva: se busca al abrir, al volver a la ventana y cada 30 min.
+// Cuando llega, se recarga sola si estás en la portada o el menú; si estás trabajando,
+// espera a que vuelvas al menú para no perder lo que estás haciendo.
+let updatePending = false;
+
+function applyUpdateIfIdle() {
+  const path = location.hash.replace(/^#\/?/, '');
+  if (updatePending && !TOOLS.some((t) => t.id === path) && !document.querySelector('.modal-back')) location.reload();
+}
+
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW no registrado', e));
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return; // primera instalación: no hay nada viejo que reemplazar
+    updatePending = true;
+    applyUpdateIfIdle();
+    if (updatePending) toast('Hay una versión nueva de PDF Fácil. Se aplicará cuando vuelvas al menú.');
+  });
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.version) {
+      appVersion = e.data.version;
+      const el = document.querySelector('.app-version');
+      if (el) el.textContent = `versión ${appVersion}`;
+    }
+  });
+  navigator.serviceWorker
+    .register('sw.js', { updateViaCache: 'none' })
+    .then((reg) => {
+      const check = () => reg.update().catch(() => {});
+      setInterval(check, 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+      navigator.serviceWorker.ready.then((r) => r.active?.postMessage('version'));
+    })
+    .catch((e) => console.warn('SW no registrado', e));
 }
