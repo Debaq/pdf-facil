@@ -3,6 +3,7 @@ import { h, icon, baseName, plural, toast } from '../util.js';
 import { openPdf, pdfBlob, libDoc, pageFields } from '../pdf.js';
 import { dropZone, runJob, finish, showError, tip } from '../ui.js';
 import { createViewer, rectToView } from '../viewer.js';
+import { loadDatos, listaDatos, editarDatos, emparejar, rutValido, AVISO_RUT } from '../misdatos.js';
 
 export default {
   id: 'formulario',
@@ -103,6 +104,36 @@ export default {
       viewer.layer.replaceChildren(...els.filter(Boolean));
     }
 
+    const reviewBox = h('div', { class: 'md-review', hidden: true });
+
+    // Rellena con "Mis datos" lo que se pueda emparejar, sin pisar lo que ya escribió la persona.
+    async function fillWithMine() {
+      if (!listaDatos().length) {
+        await editarDatos();
+        if (!listaDatos().length) return;
+      }
+      const seen = new Set();
+      const campos = [];
+      for (const list of Object.values(fieldsByPage)) {
+        for (const f of list) {
+          if (f.fieldType !== 'Tx' || f.readOnly || seen.has(f.fieldName)) continue;
+          seen.add(f.fieldName);
+          const label = f.alternativeText || f.fieldName.split('.').pop().replace(/\[\d+\]/g, '').replace(/_/g, ' ');
+          campos.push({ name: f.fieldName, label, value: touched.has(f.fieldName) ? 'x' : values[f.fieldName] });
+        }
+      }
+      const hits = emparejar(campos, loadDatos());
+      for (const m of hits) set(m.name, m.value);
+      overlay();
+      const rutBad = hits.some((m) => m.dato === 'RUT' && !rutValido(m.value));
+      reviewBox.hidden = false;
+      reviewBox.replaceChildren(
+        h('p', {}, h('strong', {}, hits.length ? `Rellené ${plural(hits.length, 'campo', 'campos')} con tus datos. Revísalos:` : 'No encontré campos que coincidan con tus datos. Puedes escribirlos tú.')),
+        ...(hits.length ? [h('ul', {}, ...hits.map((m) => h('li', { 'data-campo': m.name }, h('strong', {}, `${m.label}: `), m.value)))] : []),
+        ...(rutBad ? [h('p', { class: 'md-warn' }, icon('aviso'), AVISO_RUT)] : []),
+      );
+    }
+
     async function save() {
       const bytes = await runJob('Guardando el formulario…', async () => {
         const lib = await libDoc(src, { fresh: true });
@@ -185,6 +216,8 @@ export default {
           'section',
           { class: 'work' },
           tip('mano', h('strong', {}, `Este formulario tiene ${plural(total, 'campo', 'campos')}`), pages > 1 ? ` en ${pages} páginas (el número en cada miniatura). ` : '. ', 'Toca los recuadros celestes y escribe.'),
+          h('div', { class: 'row' }, h('button', { class: 'btn btn-soft', 'data-act': 'rellenar', onClick: fillWithMine }, icon('formulario'), 'Rellenar con mis datos'), h('button', { class: 'btn btn-ghost btn-sm', onClick: () => editarDatos() }, 'Cambiar mis datos')),
+          reviewBox,
           h('label', { class: 'check-row' }, flat, h('span', {}, 'Que no se pueda cambiar después (deja las respuestas fijas)')),
           viewer.el,
         ),

@@ -225,3 +225,10 @@ export function pickStamp() {
     );
   }, 'modal-wide');
 }
+
+/** Nombre y RUT guardados para el sello "Nombre + RUT" (los comparte "Mis datos"). */
+export const getStampPerson = () => {
+  const { name, rut } = loadPrefs();
+  return { name, rut };
+};
+export const setStampPerson = (name, rut) => savePrefs({ ...loadPrefs(), name, rut });
