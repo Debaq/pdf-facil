@@ -1,6 +1,7 @@
 // Arranque: portada (probar / instalar), menú y navegación entre herramientas.
 import { h, icon, toast } from './util.js';
-import { toolShell, modal, bindDrop } from './ui.js';
+import { toolShell, modal, bindDrop, hooks } from './ui.js';
+import * as recientes from './recientes.js';
 import { isImageFile } from './pdf.js';
 import juntar from './tools/juntar.js';
 import ordenar from './tools/ordenar.js';
@@ -37,6 +38,107 @@ const GROUPS = [
 const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
+
+// Palabras que usa la gente para pedir cada cosa (sin tildes ni mayúsculas; se comparan normalizadas).
+const KEYWORDS = {
+  juntar: 'unir pegar juntar combinar fusionar mezclar agrupar varios en uno anexar agregar',
+  ordenar: 'ordenar mover cambiar orden reordenar girar rotar dar vuelta voltear paginas acomodar',
+  sacar: 'sacar una hoja borrar pagina eliminar quitar extraer separar hoja paginas cortar',
+  fotos: 'foto fotos imagen imagenes jpg jpeg png a pdf convertir fotografia galeria',
+  pdfafoto: 'pdf a foto imagen jpg png guardar como imagen convertir exportar',
+  achicar: 'achicar mas chico pesa mucho pesado comprimir reducir peso tamano liviano grande correo enviar',
+  firmar: 'firma firmar firmo garabato rubrica autografo sello',
+  escribir: 'escribir texto agregar escribir encima rellenar llenar completar anotar cuadro',
+  numerar: 'numerar numeros numero de pagina paginar enumerar foliar',
+  marca: 'marca de agua sello borrador confidencial logo texto de fondo',
+  ocr: 'texto copiar word buscar buscable reconocer leer letras ocr seleccionar escaneado',
+  recortar: 'recortar bordes margenes cortar quitar bordes ajustar',
+  clave: 'clave contrasena password proteger candado bloquear cifrar encriptar quitar clave abrir',
+  formulario: 'formulario rellenar llenar campos completar casillas',
+  tapar: 'tapar ocultar censurar borrar datos tachar negro rut privado',
+  escanear: 'escanear escaner camara foto de una hoja documento sacar foto escaneo cedula carnet',
+  nup: 'varias paginas en una hoja imprimir ahorrar papel folleto miniaturas 2 por hoja',
+  comparar: 'comparar diferencias cambios versiones revisar dos pdf',
+  limpiar: 'limpiar escaneo hojas en blanco enderezar torcidas paginas vacias',
+  sacarfotos: 'sacar fotos imagenes extraer del pdf guardar las fotos',
+  partir: 'dividir separar partir correo cortar en partes pesa mucho gmail limite',
+  datos: 'datos ocultos autor metadatos privacidad propiedades quitar informacion fechas',
+  reparar: 'reparar arreglar roto danado no abre corrupto no se puede abrir',
+};
+const STOP = new Set('quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));
+const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]+/g, ' ').trim();
+const stem = (w) => w.replace(/(ando|iendo|ar|er|ir|as|es|os|a|e|o|s)$/, '');
+
+// ---------- Atajos (recetas): encadenan herramientas, el resultado de una pasa solo a la siguiente ----------
+const RECIPES = [
+  { id: 'correo', title: 'Preparar para enviar por correo', desc: 'Juntar, achicar y quitar datos ocultos', steps: ['juntar', 'achicar', 'datos'], icon: 'achicar', color: '#0e8f6f' },
+  { id: 'escanear-firmar', title: 'Escanear y firmar', desc: 'Foto de la hoja y luego tu firma', steps: ['escanear', 'firmar'], icon: 'firma', color: '#4f46e5' },
+  { id: 'escaneo-limpio', title: 'Escaneo limpio y liviano', desc: 'Quitar hojas en blanco y achicar', steps: ['limpiar', 'achicar'], icon: 'limpiar', color: '#c2410c' },
+];
+let recipe = null; // { def, idx }
+const toolById = (id) => TOOLS.find((t) => t.id === id);
+
+function syncRecipeHook() {
+  if (!recipe) {
+    hooks.recipe = null;
+    return;
+  }
+  const { def, idx } = recipe;
+  const n = def.steps.length;
+  const nextId = def.steps[idx + 1];
+  hooks.recipe = {
+    title: def.title,
+    step: idx + 1,
+    total: n,
+    last: idx >= n - 1,
+    nextTitle: nextId ? toolById(nextId).title : '',
+    next(file) {
+      recipe.idx++;
+      recipe.file = file; // el archivo que entra al paso siguiente (sirve para "Saltar este paso")
+      syncRecipeHook();
+      document.dispatchEvent(new CustomEvent('pdffacil:continuar', { detail: { file, tool: nextId } }));
+    },
+    cancel: cancelRecipe,
+    done: cancelRecipe,
+  };
+}
+function cancelRecipe() {
+  recipe = null;
+  document.querySelector('.recipe-bar')?.replaceChildren();
+  document.querySelector('.recipe-bar')?.setAttribute('hidden', '');
+  syncRecipeHook();
+}
+function startRecipe(def) {
+  recipe = { def, idx: 0 };
+  syncRecipeHook();
+  location.hash = `#/${def.steps[0]}`;
+}
+
+// ---------- Buscador ----------
+const toolWords = (t) => ({
+  title: norm(t.title).split(' '),
+  keys: norm(KEYWORDS[t.id] || '').split(' ').filter(Boolean),
+  desc: norm(t.desc).split(' '),
+});
+const wordHit = (w, q) => w.length >= 2 && (w.startsWith(q) || (w.length >= 4 && q.startsWith(w)) || (stem(w).length >= 3 && stem(w) === stem(q)));
+function searchTools(query) {
+  const qs = norm(query).split(' ').filter((q) => q.length >= 2 && !STOP.has(q));
+  if (!qs.length) return [];
+  return TOOLS.map((t) => {
+    const { title, keys, desc } = toolWords(t);
+    let score = 0;
+    for (const q of qs) {
+      if (title.some((w) => wordHit(w, q))) score += 3;
+      if (keys.some((w) => wordHit(w, q))) score += 2;
+      if (desc.some((w) => wordHit(w, q))) score += 1;
+    }
+    return { t, score };
+  })
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((r) => r.t);
+}
+
 let appVersion = ''; // la informa el service worker; se muestra al pie del menú
 
 // ---------- Instalación ----------
@@ -135,6 +237,8 @@ document.addEventListener('pdffacil:continuar', (e) => {
   else location.hash = target;
 });
 
+hooks.onPdf = (f) => recientes.add(f);
+
 const acceptsFile = (tool, f) => (tool.accepts === 'image' ? isImageFile(f) : /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
 
 function takeFiles(tool) {
@@ -174,6 +278,71 @@ function landing() {
   );
 }
 
+// ---------- Recientes ----------
+function fmtDate(ms) {
+  const d = new Date(ms);
+  const hoy = new Date();
+  const ayer = new Date(Date.now() - 864e5);
+  if (d.toDateString() === hoy.toDateString()) return `hoy ${d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
+  if (d.toDateString() === ayer.toDateString()) return 'ayer';
+  return d.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
+}
+
+function recentsSection() {
+  const sec = h('section', { class: 'tool-group recents', hidden: true });
+  if (!recientes.enabled()) return sec;
+  const draw = async () => {
+    const items = await recientes.list();
+    sec.hidden = !items.length;
+    const urls = [];
+    sec.replaceChildren(
+      h('div', { class: 'recents-head' }, h('h2', { class: 'group-title' }, 'Recientes'), h('button', { class: 'btn btn-ghost btn-sm', onClick: async () => { await recientes.clear(); draw(); } }, 'Borrar todos')),
+      h(
+        'div',
+        { class: 'recents-row' },
+        items.map((it) => {
+          const url = it.thumb ? URL.createObjectURL(it.thumb) : null;
+          if (url) urls.push(url);
+          return h(
+            'div',
+            { class: 'recent-card' },
+            h(
+              'button',
+              {
+                class: 'recent-open',
+                title: `Abrir ${it.name}`,
+                onClick: () => {
+                  pendingFiles = [new File([it.blob], it.name, { type: 'application/pdf' })];
+                  pendingIsResult = false;
+                  render();
+                },
+              },
+              h('span', { class: 'recent-thumb' }, url ? h('img', { src: url, alt: '' }) : icon('pdfafoto')),
+              h('span', { class: 'recent-name' }, it.name),
+              h('small', {}, `${fmtDate(it.date)} · ${(it.size / 1048576 >= 1 ? (it.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(it.size / 1024)) + ' KB')}`),
+            ),
+            h('button', { class: 'icon-btn recent-del', title: 'Quitar de recientes', 'aria-label': `Quitar ${it.name} de recientes`, onClick: async () => { await recientes.remove(it.id); draw(); } }, icon('cerrar')),
+          );
+        }),
+      ),
+    );
+    sec._urls?.forEach((u) => URL.revokeObjectURL(u));
+    sec._urls = urls;
+  };
+  draw();
+  return sec;
+}
+
+function recientesToggle(recentsEl) {
+  const cb = h('input', { type: 'checkbox', checked: !recientes.enabled() });
+  cb.addEventListener('change', async () => {
+    await recientes.setEnabled(!cb.checked);
+    if (cb.checked) { recentsEl.hidden = true; recentsEl.replaceChildren(); toast('Listo: no se guardará nada y se borraron los recientes.', 'ok'); }
+    else { toast('Se guardarán tus últimos PDF solo en este equipo.', 'ok'); }
+  });
+  return h('label', { class: 'check-row recents-toggle small muted' }, cb, h('span', {}, 'No guardar archivos recientes (privacidad)'));
+}
+
 function menu() {
   document.title = 'PDF Fácil';
   const names = pendingFiles?.length ? (pendingFiles.length === 1 ? pendingFiles[0].name : `${pendingFiles.length} archivos`) : '';
@@ -206,6 +375,48 @@ function menu() {
     ...GROUPS.map((g) => h('section', { class: 'tool-group' }, h('h2', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card)))),
     extras,
   ];
+  // Atajos
+  const shortcuts = h(
+    'section',
+    { class: 'recipe-group' },
+    h('h2', { class: 'group-title' }, icon('atajo', 'inline'), ' Atajos'),
+    h(
+      'div',
+      { class: 'tool-grid' },
+      RECIPES.map((r) =>
+        h(
+          'button',
+          { class: 'tool-card recipe-card', style: { '--tool': r.color }, onClick: () => startRecipe(r) },
+          h('span', { class: 'tool-card-icon' }, icon(r.icon)),
+          h('span', { class: 'tool-card-text' }, h('strong', {}, r.title), h('small', {}, r.desc), h('small', { class: 'recipe-steps' }, r.steps.map((id) => toolById(id).title).join(' → '))),
+        ),
+      ),
+    ),
+  );
+  const recents = recentsSection();
+  const body = h('div', { class: 'menu-body' }, shortcuts, recents, grid);
+  // Buscador
+  const results = h('div', { class: 'search-results', hidden: true, 'aria-live': 'polite' });
+  const input = h('input', { class: 'input search-input', type: 'search', placeholder: 'Ej: unir, firmar, achicar…', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': '¿Qué quieres hacer?' });
+  let found = [];
+  const doSearch = () => {
+    const q = input.value.trim();
+    body.hidden = !!q;
+    results.hidden = !q;
+    if (!q) return;
+    found = searchTools(q);
+    results.replaceChildren(
+      ...(found.length
+        ? [h('p', { class: 'muted small search-hint' }, found.length === 1 ? 'Encontré esto (Enter lo abre):' : 'Encontré esto (Enter abre el primero):'), h('div', { class: 'tool-grid' }, found.map((t, i) => { const c = card(t); if (i === 0) c.classList.add('best'); return c; }))]
+        : [h('div', { class: 'search-empty' }, h('p', {}, h('strong', {}, 'No encontré nada con eso.')), h('p', { class: 'muted' }, 'Prueba con otra palabra, por ejemplo: "unir", "firmar", "achicar", "foto" o "clave". También puedes mirar todas las herramientas.'), h('button', { class: 'btn btn-soft', onClick: () => { input.value = ''; doSearch(); input.focus(); } }, 'Ver todas las herramientas'))]),
+    );
+  };
+  input.addEventListener('input', doSearch);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && found[0] && input.value.trim()) { e.preventDefault(); location.hash = `#/${found[0].id}`; }
+    else if (e.key === 'Escape') { input.value = ''; doSearch(); }
+  });
+  const search = h('div', { class: 'search-box' }, icon('buscar'), input);
   const root = h(
     'div',
     { class: 'menu' },
@@ -216,8 +427,11 @@ function menu() {
       !isStandalone() && h('button', { class: 'btn btn-soft install-btn', onClick: install }, icon('instalar'), 'Instalar'),
     ),
     h('h1', { class: 'menu-title' }, '¿Qué quieres hacer?'),
+    search,
     banner,
-    grid,
+    results,
+    body,
+    recientesToggle(recents),
     h('p', { class: 'menu-foot muted small' }, icon('candado', 'inline'), ' Tus archivos nunca salen de tu equipo.'),
     h('p', { class: 'app-version muted small' }, appVersion ? `versión ${appVersion}` : ''),
   );
@@ -233,6 +447,20 @@ function toolScreen(tool) {
   document.title = `${tool.title} · PDF Fácil`;
   const shell = toolShell(tool, { onBack: goMenu });
   tool.render(shell, { initialFiles: takeFiles(tool), goMenu });
+  if (recipe && recipe.def.steps[recipe.idx] === tool.id) {
+    const { def, idx } = recipe;
+    shell.root.insertBefore(
+      h(
+        'div',
+        { class: 'recipe-bar' },
+        icon('atajo'),
+        h('span', {}, h('strong', {}, def.title), ` — Paso ${idx + 1} de ${def.steps.length}: ${tool.title}`, idx < def.steps.length - 1 ? ` (después: ${toolById(def.steps[idx + 1]).title})` : ' (último paso)'),
+        recipe.file && idx < def.steps.length - 1 && h('button', { class: 'btn btn-ghost btn-sm', title: 'Seguir al paso siguiente con el mismo archivo', onClick: () => hooks.recipe.next(recipe.file) }, 'Saltar este paso'),
+        h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { cancelRecipe(); render(); } }, 'Cancelar atajo'),
+      ),
+      shell.main,
+    );
+  } else if (recipe) cancelRecipe();
   return shell.root;
 }
 
@@ -246,6 +474,7 @@ function render() {
   const tool = TOOLS.find((t) => t.id === path);
   // Las ventanas (trabajando, ¡listo!) se agregan al body: toman el color de la herramienta.
   document.body.style.setProperty('--tool', tool ? tool.color : 'var(--brand)');
+  if (!tool && recipe) cancelRecipe(); // volver al menú abandona el atajo
   if (tool) view = toolScreen(tool);
   else if (path === 'menu' || isStandalone()) view = menu();
   else view = landing();

@@ -70,6 +70,8 @@ const ICONS = {
   resaltar: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
   nota: '<path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6M8 9h8M8 13h4"/>',
   sello: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 13V9a5 5 0 0 1 10 0v4M7 16.5h10"/>',
+  buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  atajo: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   zip: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M10 6h1M10 10h1M10 14h1M9.5 17.5h2v2h-2z"/>',
 };
 

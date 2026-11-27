@@ -4,7 +4,7 @@
 // Antes de achicar muestra cuánto pesaría con cada nivel, y al final se descarga solo si conviene.
 import { h, icon, plural, baseName, formatSize, nextFrame } from '../util.js';
 import { openPdf, lazyThumb, renderPage, pageSize, pdfBlob, canvasToBlob, libDoc } from '../pdf.js';
-import { dropZone, runJob, finish, choice, showError, modal } from '../ui.js';
+import { dropZone, runJob, finish, choice, showError, modal, hooks } from '../ui.js';
 import { estimate, compressImages } from '../compress.js';
 
 const PAGE_LEVELS = {
@@ -159,7 +159,7 @@ export default {
                 },
               },
               icon('descargar'),
-              'Descargar',
+              hooks.recipe && !hooks.recipe.last ? 'Quedó bien, seguir' : 'Descargar',
             ),
           ),
         ),

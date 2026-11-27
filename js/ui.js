@@ -50,7 +50,10 @@ export function dropZone({ accept, multiple = true, title, hint, filter, onFiles
     const files = [...list];
     const ok = filter ? files.filter(filter) : files;
     if (ok.length < files.length) toast(`Se ignoraron ${files.length - ok.length} archivo(s) que no sirven aquí.`, 'error');
-    if (ok.length) onFiles(multiple ? ok : ok.slice(0, 1));
+    if (ok.length) {
+      for (const f of ok) if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') hooks.onPdf?.(f);
+      onFiles(multiple ? ok : ok.slice(0, 1));
+    }
   };
   input.addEventListener('change', () => {
     handle(input.files);
@@ -82,7 +85,10 @@ export function addMoreButton({ accept, label, filter, onFiles, multiple = true 
   input.addEventListener('change', () => {
     const files = [...input.files].filter(filter || (() => true));
     input.value = '';
-    if (files.length) onFiles(files);
+    if (files.length) {
+      for (const f of files) if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') hooks.onPdf?.(f);
+      onFiles(files);
+    }
   });
   return h('button', { class: 'btn btn-soft', onClick: () => input.click() }, icon('mas'), label, input);
 }
@@ -179,9 +185,38 @@ export function showError(e) {
  * Descarga el resultado y muestra la pantalla de "¡Listo!".
  * extra: nodo opcional con información adicional (ej. comparación de tamaños).
  */
+export const hooks = { recipe: null, onPdf: null }; // los conecta app.js (atajos y recientes)
+
 export function finish({ blob, name, extra, onMore, onMenu }) {
-  download(blob, name);
   const isPdf = name.toLowerCase().endsWith('.pdf');
+  const rc = isPdf ? hooks.recipe : null;
+  // Atajo en marcha y quedan pasos: no se descarga todavía, se ofrece seguir con el siguiente.
+  if (rc && !rc.last) {
+    const m = modal(
+      h(
+        'div',
+        { class: 'result' },
+        h('div', { class: 'result-icon ok' }, icon('check')),
+        h('h2', {}, `Paso ${rc.step} de ${rc.total} listo`),
+        h('p', {}, `${rc.title}: sigue "${rc.nextTitle}".`),
+        h('p', { class: 'result-file' }, icon('descargar'), h('strong', {}, name), h('span', {}, formatSize(blob.size))),
+        h('button', { class: 'btn btn-primary btn-lg continue-btn', onClick: () => { m.close(); rc.next(new File([blob], name, { type: 'application/pdf' })); } }, icon('flecha'), `Seguir: ${rc.nextTitle}`),
+        h(
+          'div',
+          { class: 'result-actions' },
+          h('button', { class: 'btn btn-soft', onClick: () => { m.close(); onMore?.(); } }, 'Volver a editar este paso'),
+          h('button', { class: 'btn btn-soft', onClick: () => { m.close(); rc.cancel(); onMenu?.(); } }, 'Cancelar el atajo'),
+        ),
+      ),
+    );
+    return m;
+  }
+  download(blob, name);
+  if (isPdf) hooks.onPdf?.(new File([blob], name, { type: 'application/pdf' }));
+  if (rc) {
+    extra = h('div', {}, h('p', { class: 'recipe-done' }, icon('check'), ` Atajo "${rc.title}" completo.`), extra);
+    rc.done();
+  }
   const m = modal(
     h(
       'div',
