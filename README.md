@@ -15,8 +15,8 @@ El menú está en 4 grupos:
 | Armar | Juntar PDF | Varios PDF en uno, ordenando las tarjetas con el mouse o el dedo |
 | | Ordenar páginas | Mover, girar y borrar páginas (con "Deshacer"); puede sumar páginas de otro PDF |
 | | Sacar páginas | Elegir páginas tocándolas (o escribiendo `1-3, 7`) → un PDF nuevo, o cada una por separado en un .zip |
-| Firmar y escribir | Firmar | Dibujar la firma (o subir una foto de ella, se le quita el fondo) y ponerla donde se toque; "Poner en todas las páginas" |
-| | Escribir en el PDF | Texto (tamaño y color), fecha de hoy, marcas ✓ y ✗; para rellenar formularios |
+| Firmar y escribir | Firmar | Dibujar la firma (o subir una foto de ella, se le quita el fondo) y ponerla donde se toque; "Poner en todas las páginas". Guarda hasta 5 firmas en el equipo (lista con miniaturas, borrar una o todas). Sellos de timbre: Recibido (con fecha), Copia fiel, Aprobado, Pagado y Nombre + RUT |
+| | Escribir en el PDF | Texto (tamaño y color), fecha de hoy, marcas ✓ y ✗, resaltador (amarillo, el texto sigue legible), flechas y notas tipo post-it; para rellenar formularios |
 | | Numerar páginas | Posición en una hoja de ejemplo, formatos "1", "Página 1", "1 de 10"…, saltar portada, vista previa en vivo |
 | | Marca de agua | "CONFIDENCIAL", "COPIA"… grande en diagonal o repetida, color e intensidad, vista previa en vivo |
 | Convertir | Fotos a PDF | Fotos/escaneos a PDF (A4, Carta o tamaño de la foto; respeta la orientación del celular) |

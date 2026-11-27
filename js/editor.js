@@ -3,7 +3,8 @@ import { h, icon, newId, baseName, toast, plural } from './util.js';
 import { openPdf, pdfBlob, libDoc, viewport1 } from './pdf.js';
 import { dropZone, runJob, finish, showError, tip } from './ui.js';
 import { createViewer, pointIn, toPdf } from './viewer.js';
-import { askSignature, savedSignature, forgetSignature } from './firma-pad.js';
+import { savedSignatures } from './firma-pad.js';
+import { pickSignature, pickStamp, fechaCL } from './sellos.js';
 
 const COLORS = { negro: [0.1, 0.1, 0.1], azul: [0.1, 0.25, 0.66], rojo: [0.78, 0.12, 0.12] };
 const css = (c) => `rgb(${COLORS[c].map((v) => Math.round(v * 255)).join(',')})`;
@@ -31,7 +32,35 @@ function stampImage(kind, color = 'azul') {
   return c.toDataURL('image/png');
 }
 
-const today = () => new Date().toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const today = () => fechaCL();
+const HL_COLOR = [1, 0.92, 0.1];
+const NOTE_PAD = 6; // puntos
+const hasContent = (it) => (it.type === 'text' || it.type === 'note' ? !!it.text.trim() : true);
+
+/** Parte el texto en líneas que caben en `maxW` puntos. */
+function wrapLines(font, text, size, maxW) {
+  const out = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const word of para.split(' ')) {
+      const t = line ? `${line} ${word}` : word;
+      if (font.widthOfTextAtSize(t, size) <= maxW || !line) {
+        line = t;
+        while (font.widthOfTextAtSize(line, size) > maxW && line.length > 1) {
+          let k = line.length - 1;
+          while (k > 1 && font.widthOfTextAtSize(line.slice(0, k), size) > maxW) k--;
+          out.push(line.slice(0, k));
+          line = line.slice(k);
+        }
+      } else {
+        out.push(line);
+        line = word;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
 
 /** Reemplaza caracteres que la fuente estándar del PDF no puede escribir. */
 function safeText(font, s) {
@@ -62,7 +91,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
       let items = [];
       let selected = null;
       let placing = null; // { kind, img?, aspect?, text? }
-      let signature = savedSignature();
+      let lastSignature = null;
       const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 
       async function open(files) {
@@ -86,10 +115,12 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
       const tipBox = h('div', { class: 'edit-tip' });
       const setTip = () => {
         if (placing) {
-          const what = { firma: 'la firma', texto: 'el texto', fecha: 'la fecha', check: 'el ✓', cruz: 'la ✗' }[placing.kind];
+          const what = { firma: 'la firma', texto: 'el texto', fecha: 'la fecha', check: 'el ✓', cruz: 'la ✗', sello: 'el sello', nota: 'la nota' }[placing.kind];
+          const drag = placing.kind === 'hl' || placing.kind === 'flecha';
+          const msg = placing.kind === 'hl' ? 'Arrastra sobre el texto que quieres resaltar.' : placing.kind === 'flecha' ? 'Arrastra desde donde sale la flecha hasta donde apunta.' : `Toca en la hoja donde quieres poner ${what}.`;
           tipBox.replaceChildren(
-            tip('mano', h('strong', {}, `Toca en la hoja donde quieres poner ${what}.`)),
-            h('button', { class: 'btn btn-ghost', onClick: () => { placing = null; refresh(); } }, 'Cancelar'),
+            tip('mano', h('strong', {}, msg)),
+            h('button', { class: 'btn btn-ghost', onClick: () => { placing = null; refresh(); } }, drag ? 'Listo' : 'Cancelar'),
           );
           tipBox.classList.add('placing');
         } else {
@@ -101,42 +132,54 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
       };
 
       let asking = false;
-      async function startSignature(force = false) {
+      async function startSignature() {
         if (asking) return; // ya hay una ventana de firma abierta
-        if (!signature || force) {
-          asking = true;
-          const s = await askSignature();
-          asking = false;
-          if (!s) return;
-          signature = s;
-        }
+        asking = true;
+        const data = await pickSignature();
+        asking = false;
+        if (!data) return;
+        lastSignature = data;
         const img = new Image();
-        img.src = signature;
+        img.src = data;
         await img.decode();
-        placing = { kind: 'firma', img: signature, aspect: img.width / img.height };
+        placing = { kind: 'firma', img: data, aspect: img.width / img.height };
         refresh();
       }
+      async function startStamp() {
+        if (asking) return;
+        asking = true;
+        const st = await pickStamp();
+        asking = false;
+        if (!st) return;
+        placing = { kind: 'sello', img: st.data, aspect: st.aspect };
+        refresh();
+      }
+      const startPlacing = (p) => () => {
+        placing = p;
+        refresh();
+      };
 
       const toolbar = h(
         'div',
         { class: 'edit-toolbar' },
         h('button', { class: 'tool-btn', onClick: () => startSignature() }, icon('firma'), h('span', {}, 'Firma')),
-        h('button', { class: 'tool-btn', onClick: () => { placing = { kind: 'texto' }; refresh(); } }, icon('texto'), h('span', {}, 'Texto')),
-        h('button', { class: 'tool-btn', onClick: () => { placing = { kind: 'fecha' }; refresh(); } }, icon('calendario'), h('span', {}, 'Fecha')),
+        h('button', { class: 'tool-btn', onClick: () => startStamp() }, icon('sello'), h('span', {}, 'Sello')),
+        h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'texto' }) }, icon('texto'), h('span', {}, 'Texto')),
+        h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'fecha' }) }, icon('calendario'), h('span', {}, 'Fecha')),
         h('button', { class: 'tool-btn', onClick: () => { placing = { kind: 'check', img: stampImage('check'), aspect: 1 }; refresh(); } }, icon('check'), h('span', {}, 'Marca ✓')),
         h('button', { class: 'tool-btn', onClick: () => { placing = { kind: 'cruz', img: stampImage('cruz'), aspect: 1 }; refresh(); } }, icon('cerrar'), h('span', {}, 'Marca ✗')),
+        h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'hl' }) }, icon('resaltar'), h('span', {}, 'Resaltar')),
+        h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'flecha' }) }, icon('flecha'), h('span', {}, 'Flecha')),
+        h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'nota' }) }, icon('nota'), h('span', {}, 'Nota')),
       );
       const sigTools = h('div', { class: 'sig-tools' });
       const refreshSigTools = () => {
+        const n = savedSignatures().length;
         sigTools.replaceChildren(
-          ...(signature
-            ? [
-                h('img', { src: signature, alt: 'Tu firma', class: 'sig-mini' }),
-                h('button', { class: 'btn btn-ghost btn-sm', onClick: () => startSignature(true) }, 'Cambiar firma'),
-                savedSignature() && h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { forgetSignature(); toast('Tu firma ya no queda guardada en este equipo.'); refreshSigTools(); } }, 'Olvidar firma guardada'),
-              ]
-            : []
-          ).filter(Boolean),
+          ...[
+            lastSignature && h('img', { src: lastSignature, alt: 'Última firma usada', class: 'sig-mini' }),
+            n > 0 && h('button', { class: 'btn btn-ghost btn-sm', onClick: () => startSignature() }, `Mis firmas guardadas (${n})`),
+          ].filter(Boolean),
         );
       };
 
@@ -149,10 +192,13 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           renderLayer();
           return;
         }
+        if (placing.kind === 'hl' || placing.kind === 'flecha') return startShape(e);
         const p = pointIn(viewer.layer, e);
         const it = { id: newId(), page: viewer.page, kind: placing.kind };
-        if (placing.img) {
-          const w = placing.kind === 'firma' ? 0.28 : 0.045;
+        if (placing.kind === 'nota') {
+          Object.assign(it, { type: 'note', text: '', size: 11, w: 0.26, x: clamp(p.x - 0.02, 0, 0.74), y: clamp(p.y - 0.02, 0, 0.95) });
+        } else if (placing.img) {
+          const w = placing.kind === 'firma' ? 0.28 : placing.kind === 'sello' ? 0.24 : 0.045;
           const hh = (w * viewer.vp.width) / placing.aspect / viewer.vp.height;
           Object.assign(it, { type: 'img', img: placing.img, aspect: placing.aspect, w, x: clamp(p.x - w / 2, 0, 1 - w), y: clamp(p.y - hh / 2, 0, 1 - hh) });
         } else {
@@ -162,7 +208,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         selected = it.id;
         placing = null;
         refresh();
-        if (it.type === 'text' && !it.text) {
+        if ((it.type === 'text' || it.type === 'note') && !it.text) {
           const ed = viewer.layer.querySelector(`[data-id="${it.id}"] .text-edit`);
           ed?.focus();
           setTimeout(() => ed?.isConnected && document.activeElement !== ed && ed.focus(), 0);
@@ -171,13 +217,49 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
 
       const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+      // Resaltador y flecha: se crean arrastrando sobre la hoja.
+      function startShape(e) {
+        const layer = viewer.layer;
+        const p0 = pointIn(layer, e);
+        const kind = placing.kind;
+        const it = kind === 'hl'
+          ? { id: newId(), page: viewer.page, kind, type: 'hl', x: p0.x, y: p0.y, w: 0, h: 0 }
+          : { id: newId(), page: viewer.page, kind, type: 'arrow', x1: p0.x, y1: p0.y, x2: p0.x, y2: p0.y, color: 'rojo' };
+        items.push(it);
+        layer.setPointerCapture(e.pointerId);
+        const move = (ev) => {
+          const p = pointIn(layer, ev);
+          const px = clamp(p.x, 0, 1);
+          const py = clamp(p.y, 0, 1);
+          if (kind === 'hl') {
+            it.x = Math.min(p0.x, px); it.y = Math.min(p0.y, py);
+            it.w = Math.abs(px - p0.x); it.h = Math.abs(py - p0.y);
+          } else {
+            it.x2 = px; it.y2 = py;
+          }
+          renderLayer();
+        };
+        const up = () => {
+          layer.removeEventListener('pointermove', move);
+          layer.removeEventListener('pointerup', up);
+          layer.removeEventListener('pointercancel', up);
+          const tiny = kind === 'hl' ? it.w < 0.008 || it.h < 0.004 : Math.hypot((it.x2 - it.x1) * viewer.vp.width, (it.y2 - it.y1) * viewer.vp.height) < 12;
+          if (tiny) items = items.filter((x) => x !== it);
+          else selected = it.id;
+          refresh();
+        };
+        layer.addEventListener('pointermove', move);
+        layer.addEventListener('pointerup', up);
+        layer.addEventListener('pointercancel', up);
+      }
+
       function dragItem(e, it, el, mode) {
         e.preventDefault();
         e.stopPropagation();
         selected = it.id;
         el.classList.add('selected');
         const r = viewer.layer.getBoundingClientRect();
-        const s = { x: e.clientX, y: e.clientY, ix: it.x, iy: it.y, iw: it.w };
+        const s = { x: e.clientX, y: e.clientY, ix: it.x, iy: it.y, iw: it.w, ih: it.h };
         const target = e.currentTarget;
         target.setPointerCapture(e.pointerId);
         let moved = false;
@@ -185,7 +267,12 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           const dx = (ev.clientX - s.x) / r.width;
           const dy = (ev.clientY - s.y) / r.height;
           if (Math.abs(dx) + Math.abs(dy) > 0.002) moved = true;
-          if (mode === 'resize') {
+          if (mode === 'resize' && it.type === 'hl') {
+            it.w = clamp(s.iw + dx, 0.008, 1 - it.x);
+            it.h = clamp(s.ih + dy, 0.004, 1 - it.y);
+          } else if (mode === 'resize' && it.type === 'note') {
+            it.w = clamp(s.iw + dx, 0.08, 1 - it.x);
+          } else if (mode === 'resize') {
             it.w = clamp(s.iw + dx, 0.03, 1 - it.x);
             const hh = (it.w * r.width) / it.aspect / r.height;
             if (it.y + hh > 1) it.w = ((1 - it.y) * r.height * it.aspect) / r.width;
@@ -202,7 +289,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           target.removeEventListener('pointerup', up);
           target.removeEventListener('pointercancel', up);
           renderLayer();
-          if (!moved && it.type === 'text') el.querySelector('.text-edit')?.focus();
+          if (!moved && (it.type === 'text' || it.type === 'note')) el.querySelector('.text-edit')?.focus();
         };
         target.addEventListener('pointermove', move);
         target.addEventListener('pointerup', up);
@@ -215,6 +302,13 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         if (it.type === 'img') {
           el.style.width = `${it.w * 100}%`;
           el.style.aspectRatio = String(it.aspect);
+        } else if (it.type === 'hl') {
+          el.style.width = `${it.w * 100}%`;
+          el.style.height = `${it.h * 100}%`;
+        } else if (it.type === 'note') {
+          el.style.width = `${it.w * 100}%`;
+          el.style.fontSize = `${it.size * viewer.scale}px`;
+          el.style.padding = `${NOTE_PAD * viewer.scale}px`;
         } else {
           el.style.fontSize = `${it.size * viewer.scale}px`;
           el.style.color = css(it.color);
@@ -231,14 +325,23 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         const isSel = selected === it.id;
         const del = h('button', { class: 'item-del', title: 'Borrar', 'aria-label': 'Borrar', onPointerdown: (e) => e.stopPropagation(), onClick: () => remove(it) }, icon('cerrar'));
         let el;
-        if (it.type === 'img') {
+        if (it.type === 'arrow') return arrowEl(it);
+        if (it.type === 'hl') {
+          el = h(
+            'div',
+            { class: `item item-hl${isSel ? ' selected' : ''}`, 'data-id': it.id },
+            del,
+            h('span', { class: 'item-resize', title: 'Cambiar tamaño', onPointerdown: (e) => dragItem(e, it, el, 'resize') }),
+          );
+          el.addEventListener('pointerdown', (e) => dragItem(e, it, el, 'move'));
+        } else if (it.type === 'img') {
           el = h(
             'div',
             { class: `item item-img${isSel ? ' selected' : ''}`, 'data-id': it.id },
             h('img', { src: it.img, alt: '', draggable: 'false' }),
             del,
             h('span', { class: 'item-resize', title: 'Cambiar tamaño', onPointerdown: (e) => dragItem(e, it, el, 'resize') }),
-            isSel && it.kind === 'firma' && src.numPages > 1 &&
+            isSel && (it.kind === 'firma' || it.kind === 'sello') && src.numPages > 1 &&
               h('div', { class: 'item-bar below', onPointerdown: (e) => e.stopPropagation() },
                 h('button', { class: 'btn btn-sm btn-soft', onClick: () => copyToAll(it) }, 'Poner en todas las páginas')),
           );
@@ -260,18 +363,99 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           const sizeBtn = (d, label) => h('button', { class: 'bar-btn', title: d > 0 ? 'Letra más grande' : 'Letra más chica', onClick: () => { it.size = clamp(it.size + d, 6, 72); place(el, it); } }, label);
           el = h(
             'div',
-            { class: `item item-text${isSel ? ' selected' : ''}`, 'data-id': it.id, style: { fontFamily: FONT } },
+            { class: `item ${it.type === 'note' ? 'item-note' : 'item-text'}${isSel ? ' selected' : ''}`, 'data-id': it.id, style: { fontFamily: FONT } },
             h('span', { class: 'item-move', title: 'Mover', onPointerdown: (e) => dragItem(e, it, el, 'move') }, icon('mover')),
             edit,
             del,
+            it.type === 'note' && h('span', { class: 'item-resize', title: 'Cambiar ancho', onPointerdown: (e) => dragItem(e, it, el, 'resize') }),
             h('div', { class: 'item-bar', hidden: !isSel, onPointerdown: (e) => e.stopPropagation() },
               sizeBtn(-2, 'A−'), sizeBtn(2, 'A+'),
-              ...Object.keys(COLORS).map((c) => h('button', { class: 'bar-color', title: c, style: { background: css(c) }, onClick: () => { it.color = c; place(el, it); } })),
+              ...(it.type === 'note' ? [] : Object.keys(COLORS).map((c) => h('button', { class: 'bar-color', title: c, style: { background: css(c) }, onClick: () => { it.color = c; place(el, it); } }))),
             ),
           );
         }
         place(el, it);
         return el;
+      }
+
+      function arrowEl(it) {
+        const NS = 'http://www.w3.org/2000/svg';
+        const vp = viewer.vp;
+        const sc = viewer.scale;
+        const isSel = selected === it.id;
+        const P = (k) => [it[`x${k}`] * vp.width, it[`y${k}`] * vp.height];
+        const svgEl = (tag, attrs) => {
+          const n = document.createElementNS(NS, tag);
+          for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+          return n;
+        };
+        const svg = svgEl('svg', { viewBox: `0 0 ${vp.width} ${vp.height}`, preserveAspectRatio: 'none', class: 'arrow-svg' });
+        const col = css(it.color);
+        const shaft = svgEl('line', { stroke: col, 'stroke-width': 3, 'stroke-linecap': 'round' });
+        const head = svgEl('path', { stroke: col, 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' });
+        const hit = svgEl('line', { stroke: 'transparent', 'stroke-width': 18 / sc, class: 'arrow-hit', 'stroke-linecap': 'round' });
+        const h1 = svgEl('circle', { r: 9 / sc, class: 'arrow-handle' });
+        const h2 = svgEl('circle', { r: 9 / sc, class: 'arrow-handle' });
+        svg.append(shaft, head, hit);
+        if (isSel) svg.append(h1, h2);
+        const anchor = h('div', { class: 'arrow-anchor', onPointerdown: (e) => e.stopPropagation() });
+        const geo = () => {
+          const [x1, y1] = P(1);
+          const [x2, y2] = P(2);
+          for (const n of [shaft, hit]) { n.setAttribute('x1', x1); n.setAttribute('y1', y1); n.setAttribute('x2', x2); n.setAttribute('y2', y2); }
+          const ang = Math.atan2(y2 - y1, x2 - x1);
+          const L = 16;
+          const pt = (d) => `${x2 - L * Math.cos(ang + d)} ${y2 - L * Math.sin(ang + d)}`;
+          head.setAttribute('d', `M ${pt(0.5)} L ${x2} ${y2} L ${pt(-0.5)}`);
+          h1.setAttribute('cx', x1); h1.setAttribute('cy', y1);
+          h2.setAttribute('cx', x2); h2.setAttribute('cy', y2);
+          anchor.style.left = `${((it.x1 + it.x2) / 2) * 100}%`;
+          anchor.style.top = `${((it.y1 + it.y2) / 2) * 100}%`;
+        };
+        geo();
+        const drag = (e, mode) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selected = it.id;
+          const r = viewer.layer.getBoundingClientRect();
+          const s0 = { x: e.clientX, y: e.clientY, ...it };
+          const target = e.currentTarget;
+          target.setPointerCapture(e.pointerId);
+          const move = (ev) => {
+            const dx = (ev.clientX - s0.x) / r.width;
+            const dy = (ev.clientY - s0.y) / r.height;
+            if (mode === 'p1' || mode === 'p2') {
+              const k = mode === 'p1' ? 1 : 2;
+              it[`x${k}`] = clamp(s0[`x${k}`] + dx, 0, 1);
+              it[`y${k}`] = clamp(s0[`y${k}`] + dy, 0, 1);
+            } else {
+              const ddx = clamp(dx, -Math.min(s0.x1, s0.x2), 1 - Math.max(s0.x1, s0.x2));
+              const ddy = clamp(dy, -Math.min(s0.y1, s0.y2), 1 - Math.max(s0.y1, s0.y2));
+              it.x1 = s0.x1 + ddx; it.x2 = s0.x2 + ddx; it.y1 = s0.y1 + ddy; it.y2 = s0.y2 + ddy;
+            }
+            geo();
+          };
+          const up = () => {
+            target.removeEventListener('pointermove', move);
+            target.removeEventListener('pointerup', up);
+            target.removeEventListener('pointercancel', up);
+            renderLayer();
+          };
+          target.addEventListener('pointermove', move);
+          target.addEventListener('pointerup', up);
+          target.addEventListener('pointercancel', up);
+        };
+        hit.addEventListener('pointerdown', (e) => drag(e, 'move'));
+        shaft.addEventListener('pointerdown', (e) => drag(e, 'move'));
+        h1.addEventListener('pointerdown', (e) => drag(e, 'p1'));
+        h2.addEventListener('pointerdown', (e) => drag(e, 'p2'));
+        if (isSel) {
+          anchor.append(
+            h('div', { class: 'item-bar' }, ...Object.keys(COLORS).map((c) => h('button', { class: 'bar-color', title: c, style: { background: css(c) }, onClick: () => { it.color = c; renderLayer(); } }))),
+            h('button', { class: 'item-del arrow-del', title: 'Borrar', 'aria-label': 'Borrar', onClick: () => remove(it) }, icon('cerrar')),
+          );
+        }
+        return h('div', { class: `item item-arrow${isSel ? ' selected' : ''}`, 'data-id': it.id }, svg, anchor);
       }
 
       function copyToAll(it) {
@@ -296,7 +480,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         refreshSigTools();
         renderLayer();
         viewer?.refreshBadges();
-        const n = items.filter((it) => it.type === 'img' || it.text.trim()).length;
+        const n = items.filter(hasContent).length;
         shell.setActions(
           h('p', { class: 'action-info' }, n ? `${plural(n, 'cosa agregada', 'cosas agregadas')}` : 'Aún no agregas nada'),
           h('button', { class: 'btn btn-primary btn-lg', disabled: !n, onClick: save }, icon('descargar'), 'Guardar y descargar'),
@@ -309,7 +493,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           const out = await libDoc(src, { fresh: true });
           const font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
           const embedded = new Map();
-          const list = items.filter((it) => it.type === 'img' || it.text.trim());
+          const list = items.filter(hasContent);
           for (let i = 0; i < list.length; i++) {
             const it = list[i];
             b.progress(i, list.length);
@@ -318,7 +502,32 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
             const rot = PDFLib.degrees(vp.rotation);
             const X = it.x * vp.width;
             const Y = it.y * vp.height;
-            if (it.type === 'img') {
+            if (it.type === 'hl') {
+              const w = it.w * vp.width;
+              const hh = it.h * vp.height;
+              const a = toPdf(vp, X, Y + hh);
+              // Multiplicar: lo de abajo (el texto) sigue negro y legible, el fondo se tiñe de amarillo.
+              page.drawRectangle({ x: a.x, y: a.y, width: w, height: hh, rotate: rot, color: PDFLib.rgb(...HL_COLOR), opacity: 0.8, blendMode: PDFLib.BlendMode.Multiply });
+            } else if (it.type === 'arrow') {
+              const [x1, y1] = [it.x1 * vp.width, it.y1 * vp.height];
+              const [x2, y2] = [it.x2 * vp.width, it.y2 * vp.height];
+              const [r, g, bl] = COLORS[it.color];
+              const ang = Math.atan2(y2 - y1, x2 - x1);
+              const seg = (ax, ay, bx, by) => page.drawLine({ start: toPdf(vp, ax, ay), end: toPdf(vp, bx, by), thickness: 2.2, color: PDFLib.rgb(r, g, bl), lineCap: PDFLib.LineCapStyle.Round });
+              seg(x1, y1, x2, y2);
+              for (const d of [0.5, -0.5]) seg(x2, y2, x2 - 16 * Math.cos(ang + d), y2 - 16 * Math.sin(ang + d));
+            } else if (it.type === 'note') {
+              const w = it.w * vp.width;
+              const lines = wrapLines(font, safeText(font, it.text), it.size, w - 2 * NOTE_PAD);
+              const hh = lines.length * it.size * LINE + 2 * NOTE_PAD;
+              const a = toPdf(vp, X, Y + hh);
+              page.drawRectangle({ x: a.x, y: a.y, width: w, height: hh, rotate: rot, color: PDFLib.rgb(1, 0.96, 0.6), borderColor: PDFLib.rgb(0.82, 0.68, 0.1), borderWidth: 0.8 });
+              lines.forEach((line, k) => {
+                if (!line) return;
+                const t = toPdf(vp, X + NOTE_PAD, Y + NOTE_PAD + it.size * (BASELINE + k * LINE));
+                page.drawText(line, { x: t.x, y: t.y, size: it.size, font, color: PDFLib.rgb(0.1, 0.1, 0.1), rotate: rot });
+              });
+            } else if (it.type === 'img') {
               if (!embedded.has(it.img)) embedded.set(it.img, await out.embedPng(it.img));
               const w = it.w * vp.width;
               const hh = w / it.aspect;
@@ -357,7 +566,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           refresh();
         }
         const it = items.find((x) => x.id === selected);
-        if ((e.key === 'Delete' || e.key === 'Backspace') && it && it.type === 'img' && !document.activeElement?.isContentEditable) remove(it);
+        if ((e.key === 'Delete' || e.key === 'Backspace') && it && it.type !== 'text' && it.type !== 'note' && !document.activeElement?.isContentEditable) remove(it);
       });
 
       function draw() {

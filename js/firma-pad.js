@@ -2,11 +2,50 @@
 import { h, icon, toast } from './util.js';
 import { modal, choice } from './ui.js';
 
-const KEY = 'pdffacil.firma';
+const OLD_KEY = 'pdffacil.firma'; // versión anterior: una sola firma
+const KEY = 'pdffacil.firmas'; // lista de { id, data }
+export const MAX_SIGNATURES = 5;
 const INKS = { negro: '#1c1c1c', azul: '#1a3fa8' };
 
-export const savedSignature = () => localStorage.getItem(KEY);
-export const forgetSignature = () => localStorage.removeItem(KEY);
+function readList() {
+  try {
+    const list = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (Array.isArray(list)) return list.filter((x) => x && typeof x.data === 'string');
+  } catch { /* se ignora */ }
+  // Migra la firma única de antes para no perderla.
+  try {
+    const old = localStorage.getItem(OLD_KEY);
+    if (old) {
+      const list = [{ id: 'f' + Date.now().toString(36), data: old }];
+      localStorage.setItem(KEY, JSON.stringify(list));
+      localStorage.removeItem(OLD_KEY);
+      return list;
+    }
+  } catch { /* se ignora */ }
+  return [];
+}
+const writeList = (list) => localStorage.setItem(KEY, JSON.stringify(list));
+
+/** Firmas guardadas en este equipo (la más nueva al final). */
+export const savedSignatures = () => readList();
+/** Guarda una firma. Si ya hay MAX_SIGNATURES, devuelve false y no guarda. */
+export function saveSignature(data) {
+  const list = readList();
+  if (list.some((x) => x.data === data)) return true;
+  if (list.length >= MAX_SIGNATURES) return false;
+  list.push({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), data });
+  try {
+    writeList(list);
+  } catch {
+    return false;
+  }
+  return true;
+}
+export const deleteSignature = (id) => writeList(readList().filter((x) => x.id !== id));
+export const forgetAllSignatures = () => {
+  localStorage.removeItem(KEY);
+  localStorage.removeItem(OLD_KEY);
+};
 
 /** Recorta el canvas a lo dibujado (con un margen) y devuelve un PNG transparente. */
 function trimToPng(canvas) {
@@ -180,7 +219,7 @@ export function askSignature() {
         drawPane,
         photoPane,
         h('div', { class: 'sig-row' }, h('span', { class: 'muted' }, 'Color:'), inks),
-        h('label', { class: 'check-row' }, remember, h('span', {}, 'Recordar mi firma en este equipo (no se envía a ningún lado)')),
+        h('label', { class: 'check-row' }, remember, h('span', {}, 'Guardar esta firma en este equipo (no se envía a ningún lado)')),
         h(
           'div',
           { class: 'result-actions' },
@@ -192,7 +231,7 @@ export function askSignature() {
               onClick: () => {
                 const data = mode === 'dibujar' ? (empty ? null : trimToPng(canvas)) : photoData;
                 if (!data) return toast(mode === 'dibujar' ? 'Primero dibuja tu firma en el recuadro.' : 'Primero elige una foto de tu firma.', 'error');
-                if (remember.checked) localStorage.setItem(KEY, data);
+                if (remember.checked && !saveSignature(data)) toast(`Ya tienes ${MAX_SIGNATURES} firmas guardadas. Borra una para guardar esta.`, 'error');
                 finish(data);
               },
             },
