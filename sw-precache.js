@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = 'd06a4ed99c74';
+self.PRECACHE_VERSION = '1e7b024265c6';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -26,6 +26,7 @@ self.PRECACHE = [
   'js/tools/formulario.js',
   'js/tools/fotos.js',
   'js/tools/juntar.js',
+  'js/tools/limpiar.js',
   'js/tools/marca.js',
   'js/tools/numerar.js',
   'js/tools/nup.js',
@@ -34,6 +35,7 @@ self.PRECACHE = [
   'js/tools/pdfafoto.js',
   'js/tools/recortar.js',
   'js/tools/sacar.js',
+  'js/tools/sacarfotos.js',
   'js/tools/tapar.js',
   'js/ui.js',
   'js/util.js',
