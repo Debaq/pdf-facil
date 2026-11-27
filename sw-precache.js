@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = 'ccea76f9656e';
+self.PRECACHE_VERSION = '4cc0c2b1d3a3';
 self.PRECACHE = [
   './',
   'css/app.css',

@@ -1255,3 +1255,7 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .modal { padding: 18px 16px; border-radius: 20px; }
   .result h2 { font-size: 1.4rem; }
 }
+/* iPhone: Safari hace zoom (y la página queda más ancha que la pantalla) al tocar un campo con letra menor a 16 px */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, [contenteditable] { font-size: max(16px, 1em); }
+}

@@ -124,7 +124,7 @@ export async function ocrPages(src, pages, b) {
 
 export default {
   id: 'ocr',
-  title: 'Texto buscable',
+  title: 'Texto buscable (OCR)',
   desc: 'Que un escaneo se pueda buscar y copiar',
   icon: 'ocr',
   color: '#a21caf',
