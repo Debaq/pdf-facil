@@ -355,7 +355,17 @@ function recientesToggle(recentsEl) {
   return h('label', { class: 'check-row recents-toggle small muted' }, cb, h('span', {}, 'No guardar archivos recientes (privacidad)'));
 }
 
+const MAX_FAVS = 6;
+function loadFavs() {
+  try {
+    const a = JSON.parse(localStorage.getItem('pdffacil.favs') || '[]');
+    return new Set(a.filter((id) => typeof id === 'string' && toolById(id)).slice(0, MAX_FAVS));
+  } catch { return new Set(); }
+}
+
 function menu() {
+  const favs = loadFavs();
+  const saveFavs = () => { try { localStorage.setItem('pdffacil.favs', JSON.stringify([...favs])); } catch {} };
   document.title = 'PDF Fácil';
   const names = pendingFiles?.length ? (pendingFiles.length === 1 ? pendingFiles[0].name : `${pendingFiles.length} archivos`) : '';
   const banner = pendingFiles?.length
@@ -369,12 +379,48 @@ function menu() {
     : null;
   const card = (t) => {
     const off = pendingFiles?.length && !pendingFiles.some((f) => acceptsFile(t, f));
+    const fav = favs.has(t.id);
     return h(
-      'a',
-      { class: `tool-card${off ? ' off' : ''}`, href: `#/${t.id}`, style: { '--tool': t.color }, title: off ? 'Esta herramienta no usa ese tipo de archivo' : null },
-      h('span', { class: 'tool-card-icon' }, icon(t.icon)),
-      h('span', { class: 'tool-card-text' }, h('strong', {}, t.title), h('small', {}, t.desc)),
+      'div',
+      { class: 'tool-wrap' },
+      h(
+        'a',
+        { class: `tool-card${off ? ' off' : ''}`, href: `#/${t.id}`, style: { '--tool': t.color }, title: off ? 'Esta herramienta no usa ese tipo de archivo' : null },
+        h('span', { class: 'tool-card-icon' }, icon(t.icon)),
+        h('span', { class: 'tool-card-text' }, h('strong', {}, t.title), h('small', {}, t.desc)),
+      ),
+      h(
+        'button',
+        {
+          class: 'fav-btn',
+          type: 'button',
+          'data-fav': t.id,
+          'aria-pressed': String(fav),
+          'aria-label': `Favorita: ${t.title}`,
+          title: fav ? 'Quitar de mis favoritas' : 'Marcar como favorita',
+          onClick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFav(t.id); },
+        },
+        icon('estrella'),
+      ),
     );
+  };
+  const favSec = h('section', { class: 'fav-group', hidden: true });
+  const drawFavs = () => {
+    const list = [...favs].map(toolById).filter(Boolean);
+    favSec.hidden = !list.length;
+    favSec.replaceChildren(...(list.length ? [h('h2', { class: 'group-title' }, 'Mis favoritas'), h('div', { class: 'tool-grid' }, list.map(card))] : []));
+  };
+  const toggleFav = (id) => {
+    if (favs.has(id)) favs.delete(id);
+    else if (favs.size >= MAX_FAVS) { toast(`Puedes tener hasta ${MAX_FAVS} favoritas. Quita una para agregar otra.`, 'warn'); return; }
+    else favs.add(id);
+    saveFavs();
+    drawFavs();
+    root.querySelectorAll('.fav-btn').forEach((b) => {
+      const on = favs.has(b.dataset.fav);
+      b.setAttribute('aria-pressed', String(on));
+      b.title = on ? 'Quitar de mis favoritas' : 'Marcar como favorita';
+    });
   };
   const extras = h(
     'details',
@@ -404,7 +450,8 @@ function menu() {
   );
   const recents = recentsSection();
   // Orden: recientes, herramientas principales, atajos y al final "Más herramientas" (la portada no se recarga).
-  const body = h('div', { class: 'menu-body' }, recents, ...groups, shortcuts, extras);
+  drawFavs();
+  const body = h('div', { class: 'menu-body' }, recents, favSec, ...groups, shortcuts, extras);
   // Buscador
   const results = h('div', { class: 'search-results', hidden: true, 'aria-live': 'polite' });
   const input = h('input', { class: 'input search-input', type: 'search', placeholder: 'Ej: unir, firmar, achicar…', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': '¿Qué quieres hacer?' });
@@ -417,7 +464,7 @@ function menu() {
     found = searchTools(q);
     results.replaceChildren(
       ...(found.length
-        ? [h('p', { class: 'muted small search-hint' }, found.length === 1 ? 'Encontré esto (Enter lo abre):' : 'Encontré esto (Enter abre el primero):'), h('div', { class: 'tool-grid' }, found.map((t, i) => { const c = card(t); if (i === 0) c.classList.add('best'); return c; }))]
+        ? [h('p', { class: 'muted small search-hint' }, found.length === 1 ? 'Encontré esto (Enter lo abre):' : 'Encontré esto (Enter abre el primero):'), h('div', { class: 'tool-grid' }, found.map((t, i) => { const c = card(t); if (i === 0) c.querySelector('.tool-card').classList.add('best'); return c; }))]
         : [h('div', { class: 'search-empty' }, h('p', {}, h('strong', {}, 'No encontré nada con eso.')), h('p', { class: 'muted' }, 'Prueba con otra palabra, por ejemplo: "unir", "firmar", "achicar", "foto" o "clave". También puedes mirar todas las herramientas.'), h('button', { class: 'btn btn-soft', onClick: () => { input.value = ''; doSearch(); input.focus(); } }, 'Ver todas las herramientas'))]),
     );
   };

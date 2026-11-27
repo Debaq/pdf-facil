@@ -5,7 +5,7 @@
 import { h, icon, plural, baseName, formatSize, nextFrame } from '../util.js';
 import { openPdf, lazyThumb, renderPage, pageSize, pdfBlob, canvasToBlob, libDoc } from '../pdf.js';
 import { dropZone, runJob, finish, choice, showError, modal, hooks } from '../ui.js';
-import { estimate, compressImages } from '../compress.js';
+import { estimate, compressImages, IMG_LADDER, searchLadder } from '../compress.js';
 
 const PAGE_LEVELS = {
   poco: { dpi: 150, q: 0.8 },
@@ -33,6 +33,57 @@ async function estimatePages(src) {
   return res;
 }
 
+const PAGE_LADDER = [
+  { dpi: 200, q: 0.85 },
+  { dpi: 160, q: 0.78 },
+  { dpi: 130, q: 0.7 },
+  { dpi: 105, q: 0.6 },
+  { dpi: 85, q: 0.5 },
+  { dpi: 70, q: 0.42 },
+  { dpi: 55, q: 0.34 },
+];
+
+async function buildImages(src, step, onP) {
+  const lib = await libDoc(src, { fresh: true });
+  await compressImages(lib, IMG_LADDER[step], (d, t) => onP(d / t, `Foto ${d + 1} de ${t}`));
+  return lib.save({ useObjectStreams: true });
+}
+
+async function buildPages(src, step, onP) {
+  const { dpi, q } = PAGE_LADDER[step];
+  const out = await PDFLib.PDFDocument.create();
+  for (let i = 1; i <= src.numPages; i++) {
+    onP((i - 1) / src.numPages, `Página ${i} de ${src.numPages}`);
+    const size = await pageSize(src, i);
+    const canvas = await renderPage(src, i, { scale: dpi / 72, maxPixels: 12e6 });
+    const jpg = await canvasToBlob(canvas, 'image/jpeg', q);
+    const emb = await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+    out.addPage([size.width, size.height]).drawImage(emb, { x: 0, y: 0, width: size.width, height: size.height });
+    canvas.width = canvas.height = 0;
+    await nextFrame();
+  }
+  out.setProducer('PDF Fácil');
+  return out.save();
+}
+
+/** Prueba escalones hasta quedarse con el de mejor calidad que pesa <= limit. { ok, bytes (el mejor o el más chico) } */
+async function searchTarget(src, kind, limit, b) {
+  const ladder = kind === 'imagenes' ? IMG_LADDER : PAGE_LADDER;
+  const build = kind === 'imagenes' ? buildImages : buildPages;
+  const MAXT = 5;
+  let tries = 0;
+  const cache = {};
+  const r = await searchLadder(ladder.length, limit, async (i) => {
+    const bytes = await build(src, i, (f, msg) => b.progress(Math.min(tries + f, MAXT - 0.01), MAXT, `Probando… ${msg}`));
+    cache[i] = bytes;
+    tries++;
+    b.progress(Math.min(tries, MAXT), MAXT, `Probando… ${formatSize(bytes.length)}`);
+    return bytes.length;
+  });
+  if (r.index >= 0) return { ok: true, bytes: cache[r.index] };
+  return { ok: false, bytes: cache[r.smallest] };
+}
+
 export default {
   id: 'achicar',
   title: 'Achicar PDF',
@@ -45,6 +96,7 @@ export default {
     let src = null;
     let mode = 'imagenes';
     let level = 'medio';
+    let target = null; // MB elegidos para "que pese menos de…" (null = modo normal)
     const est = { imagenes: undefined, paginas: undefined }; // undefined = sin calcular, null = no hay fotos
     const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 
@@ -125,6 +177,70 @@ export default {
         );
         return;
       }
+      present(bytes, null);
+    }
+
+    const okNote = (bytes, limit) =>
+      h('p', { class: 'notice ok-note', 'data-target-ok': '1' }, icon('check'), ` Cumplido: pesa ${formatSize(bytes.length)}, menos de ${formatSize(limit)}.`);
+
+    function info(title, kids, buttons, kind = 'warn') {
+      const m = modal(h('div', { class: 'result' }, h('div', { class: `result-icon ${kind}` }, icon(kind === 'ok' ? 'check' : 'aviso')), h('h2', {}, title), ...kids, h('div', { class: 'result-actions' }, ...buttons(() => m.close()))));
+      return m;
+    }
+
+    async function goTarget() {
+      const limit = Math.round(target * 1024 * 1024);
+      const lim = formatSize(limit);
+      if (src.size <= limit) {
+        info('Ya pesa menos', [h('p', {}, `Tu PDF pesa ${formatSize(src.size)}, que ya es menos de ${lim}. No hace falta achicarlo.`)], (close) => [h('button', { class: 'btn btn-primary btn-lg', onClick: close }, 'Entendido')]);
+        return;
+      }
+      const r1 = await runJob('Probando…', (b) => searchTarget(src, 'imagenes', limit, b));
+      if (!r1) return;
+      if (r1.ok) return present(r1.bytes, okNote(r1.bytes, limit));
+      const imgBytes = r1.bytes.length < src.size * 0.95 ? r1.bytes : null;
+      const ask = (reachedMsg) =>
+        info(
+          `Solo con las fotos no llega a ${lim}`,
+          [
+            h('p', {}, reachedMsg),
+            h('p', { class: 'small muted' }, 'Puedo probar convirtiendo cada página en una foto. Cabe en menos peso, pero el texto se verá menos nítido y no se podrá copiar.'),
+          ],
+          (close) => [
+            h('button', { class: 'btn btn-primary btn-lg', 'data-act': 'paginas', onClick: () => { close(); tryPages(imgBytes); } }, 'Probar con toda la página como foto'),
+            imgBytes && h('button', { class: 'btn btn-soft', 'data-act': 'quedar', onClick: () => { close(); present(imgBytes, noteFail(imgBytes, limit)); } }, `Quedarme con el más chico (${formatSize(imgBytes.length)})`),
+            h('button', { class: 'btn btn-ghost', onClick: close }, 'Cancelar'),
+          ],
+        );
+      ask(imgBytes ? `Lo más que se pudo achicar fue a ${formatSize(imgBytes.length)}.` : 'Este PDF casi no tiene fotos que achicar.');
+    }
+
+    const noteFail = (bytes, limit) =>
+      h('p', { class: 'notice', 'data-target-fail': '1' }, icon('aviso'), ` No se logró bajar de ${formatSize(limit)}. Es lo más chico que se pudo: ${formatSize(bytes.length)}.`);
+
+    async function tryPages(imgBytes) {
+      const limit = Math.round(target * 1024 * 1024);
+      const r2 = await runJob('Probando…', (b) => searchTarget(src, 'paginas', limit, b));
+      if (!r2) return;
+      if (r2.ok) return present(r2.bytes, okNote(r2.bytes, limit));
+      let best = r2.bytes;
+      if (imgBytes && imgBytes.length < best.length) best = imgBytes;
+      if (best.length >= src.size * 0.95) {
+        info('No se pudo llegar', [h('p', {}, `No hubo forma de dejarlo bajo ${formatSize(limit)}; este PDF ya es lo más liviano que se puede. Prueba con un límite más grande.`)], (close) => [h('button', { class: 'btn btn-primary btn-lg', onClick: close }, 'Entendido')]);
+        return;
+      }
+      info(
+        'No se pudo llegar a ese peso',
+        [h('p', {}, `Lo más chico que logré fue ${formatSize(best.length)}, y tú pedías menos de ${formatSize(limit)}.`)],
+        (close) => [
+          h('button', { class: 'btn btn-primary btn-lg', 'data-act': 'quedar', onClick: () => { close(); present(best, noteFail(best, limit)); } }, `Ver el más chico (${formatSize(best.length)})`),
+          h('button', { class: 'btn btn-ghost', onClick: close }, 'Cancelar'),
+        ],
+      );
+    }
+
+    function present(bytes, note) {
+      const saved = 1 - bytes.length / src.size;
       const blob = pdfBlob(bytes);
       const name = `${baseName(src.name)} (achicado).pdf`;
       const compare = () =>
@@ -143,6 +259,7 @@ export default {
           { class: 'result' },
           h('div', { class: 'result-icon ok' }, icon('check')),
           h('h2', {}, 'Así quedó'),
+          note,
           compare(),
           h(
             'div',
@@ -183,6 +300,27 @@ export default {
       if (v >= src.size * 0.95) return h('span', { class: 'est none' }, 'casi igual');
       return h('span', { class: 'est' }, `≈ ${formatSize(v)}`);
     };
+
+    function targetBox() {
+      const chips = [1, 2, 5, 10].map((mb) =>
+        h('button', { class: 'chip', type: 'button', 'data-mb': mb, 'aria-pressed': String(target === mb), onClick: () => { target = target === mb ? null : mb; draw(); } }, `${mb} MB`),
+      );
+      const custom = h('input', {
+        class: 'input', type: 'number', min: '0.1', step: '0.1', inputmode: 'decimal', placeholder: 'Otro (MB)', 'aria-label': 'Peso máximo en MB',
+        value: target != null && ![1, 2, 5, 10].includes(target) ? String(target) : '',
+        onInput: (e) => {
+          const v = parseFloat(String(e.target.value).replace(',', '.'));
+          target = v > 0 ? v : null;
+          document.querySelectorAll('.target-chips .chip').forEach((c) => c.setAttribute('aria-pressed', String(Number(c.dataset.mb) === target)));
+          const bt = document.querySelector('.achicar-go');
+          if (bt) bt.disabled = target == null && noImagesNow();
+          document.querySelector('.normal-only').hidden = target != null;
+          document.querySelector('.target-only').hidden = target == null;
+        },
+      });
+      return h('div', { class: 'target-box' }, h('strong', {}, 'O que pese menos de…'), h('div', { class: 'target-chips' }, ...chips, custom));
+    }
+    const noImagesNow = () => mode === 'imagenes' && est.imagenes === null;
 
     function draw() {
       if (!src) {
@@ -231,6 +369,9 @@ export default {
               h('button', { class: 'btn btn-ghost', onClick: () => { src = null; draw(); } }, 'Usar otro PDF'),
             ),
           ),
+          targetBox(),
+          h('p', { class: 'muted small target-only', hidden: target == null }, 'Probaré varios niveles y me quedo con la mejor calidad que cumpla el peso pedido. Primero solo las fotos; si no alcanza, te lo aviso.'),
+          h('div', { class: 'normal-only', hidden: target != null },
           h('h3', {}, '¿Cómo lo achico?'),
           choice(
             [
@@ -250,9 +391,10 @@ export default {
             : [h('h3', {}, '¿Cuánto?'), levels, h('p', { class: 'muted small' }, 'Los pesos son aproximados. Al terminar ves el resultado y decides si lo descargas.')],
           mode === 'paginas' &&
             h('div', { class: 'notice' }, icon('aviso'), h('p', {}, h('strong', {}, 'Ojo: '), 'cada página queda como una foto. El texto ya no se podrá copiar ni buscar. Tu archivo original no cambia.')),
+          ),
         ),
       );
-      shell.setActions(h('button', { class: 'btn btn-primary btn-lg', disabled: noImages, onClick: go }, icon('achicar'), 'Achicar'));
+      shell.setActions(h('button', { class: 'btn btn-primary btn-lg achicar-go', disabled: target == null && noImages, onClick: () => (target != null ? goTarget() : go()) }, icon('achicar'), 'Achicar'));
     }
 
     draw();

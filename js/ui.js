@@ -187,6 +187,36 @@ export function showError(e) {
  */
 export const hooks = { recipe: null, onPdf: null }; // los conecta app.js (atajos y recientes)
 
+const MIMES = { pdf: 'application/pdf', zip: 'application/zip', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', txt: 'text/plain' };
+
+/** Botón "Enviar (WhatsApp, correo…)" si el equipo puede compartir archivos; si no, null. */
+function shareButton(blob, name) {
+  try {
+    const ext = name.split('.').pop().toLowerCase();
+    const file = new File([blob], name, { type: MIMES[ext] || blob.type || 'application/octet-stream' });
+    if (!navigator.share || !navigator.canShare?.({ files: [file] })) return null;
+    return h(
+      'button',
+      {
+        class: 'btn btn-primary btn-lg share-btn',
+        onClick: async () => {
+          try {
+            await navigator.share({ files: [file], title: name });
+          } catch (e) {
+            if (e?.name === 'AbortError') return; // la persona canceló
+            console.error(e);
+            toast('No se pudo abrir el menú de enviar. El archivo ya está en tus Descargas.');
+          }
+        },
+      },
+      icon('compartir'),
+      'Enviar (WhatsApp, correo…)',
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function finish({ blob, name, extra, onMore, onMenu }) {
   const isPdf = name.toLowerCase().endsWith('.pdf');
   const rc = isPdf ? hooks.recipe : null;
@@ -225,6 +255,7 @@ export function finish({ blob, name, extra, onMore, onMenu }) {
       h('h2', {}, '¡Listo!'),
       h('p', {}, 'Tu archivo se descargó:'),
       h('p', { class: 'result-file' }, icon(name.endsWith('.zip') ? 'zip' : 'descargar'), h('strong', {}, name), h('span', {}, formatSize(blob.size))),
+      shareButton(blob, name),
       extra,
       h('p', { class: 'muted small' }, 'Lo encuentras en tu carpeta de Descargas.'),
       // Encadenar: el resultado pasa a otra herramienta sin tener que volver a cargarlo.
