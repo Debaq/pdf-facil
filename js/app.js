@@ -22,6 +22,9 @@ import nup from './tools/nup.js';
 import comparar from './tools/comparar.js';
 import limpiar from './tools/limpiar.js';
 import sacarfotos from './tools/sacarfotos.js';
+import partir from './tools/partir.js';
+import datos from './tools/datos.js';
+import reparar from './tools/reparar.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -31,7 +34,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 let appVersion = ''; // la informa el service worker; se muestra al pie del menú

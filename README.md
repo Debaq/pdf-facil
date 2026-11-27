@@ -39,6 +39,9 @@ El menú está en 4 grupos:
 **Compartir desde el celular:** con la app instalada, en WhatsApp, el correo o Archivos se elige Compartir → "PDF Fácil" y el PDF (o la foto) llega al menú ("Abriste X. ¿Qué quieres hacer?"). Funciona con `share_target` en `manifest.webmanifest`; `sw.js` recibe el POST a `./compartir`, guarda los archivos en una caché temporal (`compartido-pdffacil`) y redirige a `./?compartido=1#/menu`; `js/app.js` los recupera, los borra de esa caché y limpia la marca de la dirección. Necesita Chrome/Edge en Android (iOS no lo soporta).
 | Limpiar escaneos | Detecta las hojas en blanco (ignora el ruido y las sombras del escáner) y las marca para quitarlas; tocar una página cambia si se quita. Mide la inclinación de cada página y endereza las torcidas (más de 0,4°) rehaciéndolas como imagen a 200 ppp; las demás páginas se copian tal cual |
 | Sacar las fotos | Encuentra las imágenes incrustadas en el PDF (ignora máscaras y las menores de 64 px). Los JPEG salen idénticos al original; las demás, como PNG. Se bajan una a una o todas en un .zip. Si no hay fotos, sugiere "PDF a fotos" |
+| Partir para enviar | Divide un PDF pesado en partes que no superen un tamaño (5, 10, 20, 25 MB u otro), con páginas seguidas. Muestra la lista de partes antes de descargar y entrega un .zip. Avisa si una sola página ya pesa más que el máximo |
+| Quitar datos ocultos | Muestra y quita título, autor, programa, fechas, metadatos XMP, archivos adjuntos, JavaScript y (si se marca) comentarios. Después comprueba que de verdad no quedan |
+| Reparar PDF | Para PDF que no abren: qpdf reconstruye el archivo; si no alcanza, pdf.js recupera las páginas como imagen (el texto deja de ser texto) |
 
 **Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
 menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese
