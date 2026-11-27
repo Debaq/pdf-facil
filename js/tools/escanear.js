@@ -6,6 +6,44 @@ import { loadPhoto, detectQuad, processPage, rotateCanvas, outline, SIDES, DEFAU
 import { capturePhoto, hasCamera } from '../camara.js';
 
 const SHEETS = { a4: [595.28, 841.89], carta: [612, 792] };
+const SHEET_MM = { a4: [210, 297], carta: [215.9, 279.4] };
+const MM = 72 / 25.4; // puntos por milímetro
+const CARD = [85.6, 53.98]; // cédula / tarjeta (ID-1)
+const KINDS = [
+  { value: 'hoja', label: 'Hoja completa' },
+  { value: 'tarjeta', label: 'Cédula/carnet' },
+  { value: 'otro', label: 'Otro tamaño' },
+];
+
+/** Tamaño real en mm (ya girado) de un escaneo que no es hoja completa; null si es hoja completa. */
+function realSize(p) {
+  const side = p.rotate % 180 !== 0;
+  const w = side ? p.h : p.w;
+  const hh = side ? p.w : p.h;
+  if (p.kind === 'tarjeta') return w >= hh ? [...CARD] : [CARD[1], CARD[0]];
+  if (p.kind === 'otro') {
+    const W = (p.cm || 10) * 10;
+    return [W, (W * hh) / w];
+  }
+  return null;
+}
+
+/** Al escanear: si tiene proporción de cédula, se marca como tal. */
+function guessKind(w, hh) {
+  const r = Math.max(w, hh) / Math.min(w, hh);
+  return Math.abs(r / 1.5858 - 1) < 0.05 ? 'tarjeta' : 'hoja';
+}
+
+/** Lo mismo pero mirando las esquinas detectadas en la foto (antes de procesar). */
+function looksLikeCard(photo, q) {
+  const P = q.map(([x, y]) => [x * photo.width, y * photo.height]);
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const w = Math.max(d(P[0], P[1]), d(P[3], P[2]));
+  const hh = Math.max(d(P[0], P[3]), d(P[1], P[2]));
+  return guessKind(w, hh) === 'tarjeta';
+}
+// Una cédula en "Documento" (blanco y negro duro) pierde la foto: parte en "Color".
+const modeFor = (photo, q, mode) => (looksLikeCard(photo, q) && mode === 'documento' ? 'color' : mode);
 const MODES = [
   { value: 'documento', label: 'Documento', desc: 'Blanco y negro nítido' },
   { value: 'gris', label: 'Gris', desc: 'Suave, para fotos' },
@@ -36,6 +74,8 @@ export default {
   render(shell, ctx) {
     let pages = []; // { id, file, quad, mode, rotate, blob, thumb, w, h }
     let sheet = 'a4';
+    let together = true; // cédulas y objetos: varios en la misma hoja
+    let layout = null; // { sig, sheets }
     let lastMode = 'documento';
     let lastAdj = { ...DEFAULT_ADJ };
 
@@ -68,7 +108,8 @@ export default {
           b.progress(i, files.length, `Foto ${i + 1} de ${files.length}`);
           try {
             const photo = await readPhoto(files[i], 3000);
-            const page = { id: newId(), file: files[i], quad: detectQuad(photo), mode: lastMode, adj: { ...lastAdj }, rotate: 0 };
+            const quad = detectQuad(photo);
+            const page = { id: newId(), file: files[i], quad, mode: modeFor(photo, quad, lastMode), adj: { ...lastAdj }, rotate: 0 };
             await bake(page, photo);
             pages.push(page);
           } catch (e) {
@@ -88,6 +129,7 @@ export default {
       page.blob = await canvasToBlob(c, 'image/jpeg', page.mode === 'documento' || page.mode === 'gris' ? 0.82 : 0.86);
       page.w = c.width;
       page.h = c.height;
+      page.kind ??= guessKind(c.width, c.height);
       const t = document.createElement('canvas');
       const k = 300 / Math.max(c.width, c.height);
       t.width = Math.round(c.width * k);
@@ -108,7 +150,8 @@ export default {
         }
       });
       if (!photo) return;
-      openEditor({ id: newId(), file, quad: detectQuad(photo), mode: lastMode, adj: { ...lastAdj }, rotate: 0 }, photo, true);
+      const quad = detectQuad(photo);
+      openEditor({ id: newId(), file, quad, mode: modeFor(photo, quad, lastMode), adj: { ...lastAdj }, rotate: 0 }, photo, true);
     }
 
     async function editExisting(page) {
@@ -341,7 +384,7 @@ export default {
       const done = async () => {
         const ok = await runJob('Enderezando y limpiando…', async () => {
           Object.assign(page, { quad, extra, mode, rotate, adj: { ...adj } });
-          lastMode = mode;
+          if (!looksLikeCard(photo, quad)) lastMode = mode;
           lastAdj = { ...adj };
           await bake(page);
           return true;
@@ -363,6 +406,32 @@ export default {
       showList();
     });
 
+    /** Qué es cada escaneo: hoja completa, cédula u otro tamaño (con ancho real en cm). */
+    function kindPicker(p) {
+      const sel = h('select', { class: 'kind-select', 'aria-label': 'Qué es' }, KINDS.map((k) => h('option', { value: k.value }, k.label)));
+      sel.value = p.kind || 'hoja';
+      const cm = h('input', { type: 'number', class: 'kind-cm', min: '2', max: '60', step: '0.5', value: String(p.cm || 10), 'aria-label': 'Ancho real en centímetros' });
+      const cmRow = h('label', { class: 'kind-cm-row', hidden: sel.value !== 'otro' }, 'Ancho real', cm, 'cm');
+      sel.addEventListener('change', () => {
+        p.kind = sel.value;
+        cmRow.hidden = p.kind !== 'otro';
+        refreshActions();
+      });
+      cm.addEventListener('input', () => (p.cm = Math.max(2, Math.min(60, Number(cm.value) || 10))));
+      return h('div', { class: 'kind no-drag' }, sel, cmRow);
+    }
+
+    const hasObjects = () => sheet !== 'foto' && pages.some((p) => realSize(p));
+    function refreshActions() {
+      const objs = hasObjects();
+      shell.setActions(
+        h('p', { class: 'action-info' }, plural(pages.length, 'escaneo', 'escaneos')),
+        objs
+          ? h('button', { class: 'btn btn-primary btn-lg', onClick: showLayout }, icon('flecha'), 'Armar las hojas')
+          : h('button', { class: 'btn btn-primary btn-lg', onClick: () => build(simpleSheets()) }, icon('descargar'), 'Crear PDF'),
+      );
+    }
+
     function showList() {
       if (!pages.length) return showStart();
       shell.setStep(2);
@@ -372,7 +441,8 @@ export default {
             'div',
             { class: `page-card sortable-item${p.rotate % 180 ? ' rotated-side' : ''}`, 'data-id': p.id },
             h('button', { class: 'thumb-wrap no-drag scan-thumb-btn', title: 'Ajustar bordes', onClick: () => editExisting(p) }, h('div', { class: 'thumb', style: { transform: p.rotate ? `rotate(${p.rotate}deg)` : '' } }, h('img', { src: p.thumb, alt: `Hoja ${i + 1}`, draggable: 'false' }))),
-            h('p', { class: 'page-label' }, `Hoja ${i + 1}`),
+            h('p', { class: 'page-label' }, `Escaneo ${i + 1}`),
+            kindPicker(p),
             h(
               'div',
               { class: 'page-tools no-drag' },
@@ -386,7 +456,7 @@ export default {
       const work = h(
         'section',
         { class: 'work' },
-        tip('mano', 'Arrastra las hojas para ordenarlas. Toca una para ajustar sus bordes.'),
+        tip('mano', 'Arrastra para ordenar. Toca uno para ajustar sus bordes. ', h('strong', {}, '¿Cédula o algo chico?'), ' Elige qué es: se guarda a tamaño real y puedes juntar varios en una hoja.'),
         h(
           'div',
           { class: 'toolbar' },
@@ -401,7 +471,10 @@ export default {
             { value: 'foto', label: 'Igual a lo escaneado' },
           ],
           sheet,
-          (v) => (sheet = v),
+          (v) => {
+            sheet = v;
+            refreshActions();
+          },
           { className: 'compact' },
         ))),
         camInput,
@@ -409,42 +482,177 @@ export default {
       );
       bindDrop(work, (fl) => addMany([...fl].filter(isImageFile)));
       shell.main.replaceChildren(work);
+      refreshActions();
+    }
+
+    // ---------- Armar las hojas (cédulas y objetos a tamaño real) ----------
+    const simpleSheets = () => pages.map((p) => (realSize(p) ? { objs: [{ p, x: 0, y: 0, w: realSize(p)[0], h: realSize(p)[1] }], own: true } : { full: p }));
+    const signature = () => JSON.stringify([sheet, together, pages.map((p) => [p.id, p.kind, p.cm, p.rotate])]);
+
+    /** Acomoda solo: en columna, desde arriba, a tamaño real; si no cabe, hoja nueva. */
+    function autoLayout() {
+      const [SW, SH] = SHEET_MM[sheet];
+      const M = 15, G = 10;
+      const sheets = [];
+      let cur = null;
+      let y = M;
+      for (const p of pages) {
+        const sz = realSize(p);
+        if (!sz) {
+          cur = null;
+          sheets.push({ full: p });
+          continue;
+        }
+        const k = Math.min(1, (SW - 2 * M) / sz[0], (SH - 2 * M) / sz[1]); // si es más grande que la hoja, se achica
+        const w = sz[0] * k, hh = sz[1] * k;
+        if (!cur || !together || y + hh > SH - M) {
+          cur = { objs: [] };
+          sheets.push(cur);
+          y = M;
+        }
+        cur.objs.push({ p, x: (SW - w) / 2, y, w, h: hh });
+        y += hh + G;
+      }
+      layout = { sig: signature(), sheets };
+    }
+
+    function objImg(o) {
+      // La miniatura está sin girar: se gira con CSS dentro del recuadro
+      const side = o.p.rotate % 180 !== 0;
+      const style = side
+        ? { width: `${(o.h / o.w) * 100}%`, height: `${(o.w / o.h) * 100}%`, transform: `translate(-50%, -50%) rotate(${o.p.rotate}deg)` }
+        : { width: '100%', height: '100%', transform: `translate(-50%, -50%) rotate(${o.p.rotate}deg)` };
+      return h('img', { src: o.p.thumb, alt: '', draggable: 'false', style });
+    }
+
+    function showLayout() {
+      if (!layout || layout.sig !== signature()) autoLayout();
+      const [SW, SH] = SHEET_MM[sheet];
+      const row = h('div', { class: 'sheets' });
+      const draw = () => {
+        row.replaceChildren(
+          ...layout.sheets.map((sh, n) => {
+            const paper = h('div', { class: 'paper', style: { aspectRatio: `${SW} / ${SH}` } });
+            if (sh.full) {
+              paper.classList.add('full');
+              paper.append(h('img', { src: sh.full.thumb, alt: '', class: 'paper-full', style: { transform: sh.full.rotate ? `rotate(${sh.full.rotate}deg)` : '' } }));
+            } else {
+              for (const o of sh.objs) {
+                const el = h('div', { class: 'paper-obj', title: 'Arrastra para mover', style: { left: `${(o.x / SW) * 100}%`, top: `${(o.y / SH) * 100}%`, width: `${(o.w / SW) * 100}%`, height: `${(o.h / SH) * 100}%` } }, objImg(o));
+                el.addEventListener('pointerdown', (e) => {
+                  e.preventDefault();
+                  el.setPointerCapture(e.pointerId);
+                  el.classList.add('moving');
+                  const r = paper.getBoundingClientRect();
+                  const s0 = { x: e.clientX, y: e.clientY, ox: o.x, oy: o.y };
+                  const move = (ev) => {
+                    o.x = Math.max(0, Math.min(SW - o.w, s0.ox + ((ev.clientX - s0.x) / r.width) * SW));
+                    o.y = Math.max(0, Math.min(SH - o.h, s0.oy + ((ev.clientY - s0.y) / r.height) * SH));
+                    el.style.left = `${(o.x / SW) * 100}%`;
+                    el.style.top = `${(o.y / SH) * 100}%`;
+                  };
+                  const up = () => {
+                    el.removeEventListener('pointermove', move);
+                    el.removeEventListener('pointerup', up);
+                    el.classList.remove('moving');
+                  };
+                  el.addEventListener('pointermove', move);
+                  el.addEventListener('pointerup', up);
+                });
+                paper.append(el);
+              }
+            }
+            return h('div', { class: 'sheet' }, paper, h('p', { class: 'page-label' }, `Hoja ${n + 1}${sh.full ? ' · completa' : ''}`));
+          }),
+        );
+      };
+      draw();
+      shell.setStep(2);
+      shell.main.replaceChildren(
+        h(
+          'section',
+          { class: 'work' },
+          tip('mano', h('strong', {}, 'Así quedan las hojas. '), 'Las cédulas y objetos están a tamaño real: arrástralos para acomodarlos.'),
+          h(
+            'div',
+            { class: 'toolbar' },
+            choice(
+              [
+                { value: true, label: 'Varios en la misma hoja' },
+                { value: false, label: 'Cada uno en su hoja' },
+              ],
+              together,
+              (v) => {
+                together = v;
+                autoLayout();
+                draw();
+              },
+              { className: 'compact' },
+            ),
+            h('button', { class: 'btn btn-soft', onClick: () => { autoLayout(); draw(); } }, icon('magia'), 'Acomodar solo'),
+          ),
+          row,
+        ),
+      );
       shell.setActions(
-        h('p', { class: 'action-info' }, plural(pages.length, 'hoja', 'hojas')),
-        h('button', { class: 'btn btn-primary btn-lg', onClick: build }, icon('descargar'), 'Crear PDF'),
+        h('button', { class: 'btn btn-ghost', onClick: showList }, icon('atras'), 'Volver a los escaneos'),
+        h('button', { class: 'btn btn-primary btn-lg', onClick: () => build(layout.sheets) }, icon('descargar'), 'Crear PDF'),
       );
     }
 
-    async function build() {
+    /** JPEG ya girado de un escaneo (y su tamaño en px). */
+    async function rotatedJpg(p) {
+      if (!p.rotate) return { bytes: new Uint8Array(await p.blob.arrayBuffer()), w: p.w, h: p.h };
+      const bmp = await createImageBitmap(p.blob);
+      const c0 = document.createElement('canvas');
+      c0.width = bmp.width;
+      c0.height = bmp.height;
+      c0.getContext('2d').drawImage(bmp, 0, 0);
+      const c = rotateCanvas(c0, p.rotate);
+      return { bytes: new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', 0.85)).arrayBuffer()), w: c.width, h: c.height };
+    }
+
+    async function build(sheets) {
       const bytes = await runJob('Armando el PDF…', async (b) => {
         const out = await PDFLib.PDFDocument.create();
-        for (let i = 0; i < pages.length; i++) {
-          b.progress(i, pages.length, `Hoja ${i + 1} de ${pages.length}`);
-          const p = pages[i];
-          let jpg = new Uint8Array(await p.blob.arrayBuffer());
-          let w = p.w, hh = p.h;
-          if (p.rotate) {
-            const bmp = await createImageBitmap(p.blob);
-            const c0 = document.createElement('canvas');
-            c0.width = bmp.width;
-            c0.height = bmp.height;
-            c0.getContext('2d').drawImage(bmp, 0, 0);
-            const c = rotateCanvas(c0, p.rotate);
-            jpg = new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', 0.85)).arrayBuffer());
-            w = c.width;
-            hh = c.height;
+        const cache = new Map();
+        const embed = async (p) => {
+          if (!cache.has(p)) {
+            const j = await rotatedJpg(p);
+            cache.set(p, { img: await out.embedJpg(j.bytes), w: j.w, h: j.h });
           }
-          const img = await out.embedJpg(jpg);
-          let pw, ph;
-          if (sheet === 'foto') {
-            pw = (w * 72) / 200;
-            ph = (hh * 72) / 200;
+          return cache.get(p);
+        };
+        for (let i = 0; i < sheets.length; i++) {
+          b.progress(i, sheets.length, `Hoja ${i + 1} de ${sheets.length}`);
+          const sh = sheets[i];
+          if (sh.full) {
+            // Hoja completa: ocupa la hoja (o su propio tamaño con "Igual a lo escaneado")
+            const { img, w, h: hh } = await embed(sh.full);
+            let pw, ph;
+            if (sheet === 'foto') {
+              pw = (w * 72) / 200;
+              ph = (hh * 72) / 200;
+            } else {
+              [pw, ph] = SHEETS[sheet];
+              if (w > hh) [pw, ph] = [ph, pw];
+            }
+            const k = Math.min(pw / w, ph / hh);
+            out.addPage([pw, ph]).drawImage(img, { x: (pw - w * k) / 2, y: (ph - hh * k) / 2, width: w * k, height: hh * k });
+          } else if (sh.own) {
+            // "Igual a lo escaneado": cada objeto en una página de su tamaño real
+            const o = sh.objs[0];
+            const { img } = await embed(o.p);
+            out.addPage([o.w * MM, o.h * MM]).drawImage(img, { x: 0, y: 0, width: o.w * MM, height: o.h * MM });
           } else {
-            [pw, ph] = SHEETS[sheet];
-            if (w > hh) [pw, ph] = [ph, pw];
+            // Objetos a tamaño real sobre la hoja, donde los dejó la persona
+            const [SW, SH] = SHEET_MM[sheet];
+            const page = out.addPage([SW * MM, SH * MM]);
+            for (const o of sh.objs) {
+              const { img } = await embed(o.p);
+              page.drawImage(img, { x: o.x * MM, y: (SH - o.y - o.h) * MM, width: o.w * MM, height: o.h * MM });
+            }
           }
-          const k = Math.min(pw / w, ph / hh);
-          out.addPage([pw, ph]).drawImage(img, { x: (pw - w * k) / 2, y: (ph - hh * k) / 2, width: w * k, height: hh * k });
           await nextFrame();
         }
         out.setProducer('PDF Fácil');
@@ -457,7 +665,7 @@ export default {
         blob: pdfBlob(bytes),
         name: `Escaneo ${new Date().toLocaleDateString('es-CL').replaceAll('/', '-')}.pdf`,
         extra: h('p', { class: 'small' }, '¿Quieres poder buscar y copiar el texto? Toca "Seguir con este PDF" y elige "Texto buscable".'),
-        onMore: showList,
+        onMore: () => (hasObjects() ? showLayout() : showList()),
         onMenu: ctx.goMenu,
       });
     }

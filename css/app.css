@@ -548,6 +548,22 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
   .scan-preview { max-height: 30dvh; }
 }
 
+/* Escanear: qué es cada escaneo y armar hojas */
+.kind { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+.kind-select { width: 100%; padding: 4px 6px; border: 2px solid var(--line); border-radius: 10px; background: #fff; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.kind-select:focus { outline: none; border-color: var(--tool); }
+.kind-cm-row { display: flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.kind-cm { width: 56px; padding: 2px 4px; border: 2px solid var(--line); border-radius: 8px; font: inherit; font-size: 0.85rem; }
+.sheets { display: flex; gap: 24px; overflow-x: auto; padding: 6px 4px 12px; }
+.sheet { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.paper { position: relative; height: min(62dvh, 560px); background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.12), 0 10px 30px rgba(60,35,20,.12); }
+.paper.full { display: grid; place-items: center; overflow: hidden; }
+.paper-full { max-width: 100%; max-height: 100%; }
+.paper-obj { position: absolute; cursor: grab; outline: 2px dashed transparent; outline-offset: 2px; touch-action: none; }
+.paper-obj:hover, .paper-obj.moving { outline-color: var(--tool); }
+.paper-obj.moving { cursor: grabbing; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.paper-obj img { position: absolute; left: 50%; top: 50%; display: block; pointer-events: none; user-select: none; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
+
 /* Cámara en vivo */
 .modal-cam { width: min(900px, 100%); padding: 16px; }
 .cam { display: flex; flex-direction: column; gap: 10px; }

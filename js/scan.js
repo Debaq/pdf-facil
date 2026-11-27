@@ -30,7 +30,37 @@ function grayOf(canvas, maxSide) {
   const d = g.getImageData(0, 0, w, h).data;
   const gray = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) gray[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-  return { gray, w, h, k };
+  return { gray, rgba: d, w, h, k };
+}
+
+/**
+ * Qué tan distinto es cada píxel del color de la mesa (medido en el borde de la foto).
+ * Sirve para no perder partes oscuras o de color de la hoja (por ejemplo, la franja de una cédula).
+ */
+function differsFromTable(rgba, w, h) {
+  const B = Math.max(2, Math.round(Math.min(w, h) * 0.02));
+  const rs = [], gs = [], bs = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (x >= B && y >= B && x < w - B && y < h - B) continue;
+      const i = (y * w + x) * 4;
+      rs.push(rgba[i]); gs.push(rgba[i + 1]); bs.push(rgba[i + 2]);
+    }
+  }
+  const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+  const mr = med(rs), mg = med(gs), mb = med(bs);
+  const dist = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const j = i * 4;
+    dist[i] = Math.hypot(rgba[j] - mr, rgba[j + 1] - mg, rgba[j + 2] - mb);
+  }
+  const blurred = boxBlur(dist, w, h, 2);
+  // Cuánto varía la mesa misma (en el borde): el umbral queda por encima de eso
+  const border = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < B || y < B || x >= w - B || y >= h - B) border.push(blurred[y * w + x]);
+  border.sort((p, q) => p - q);
+  const thr = Math.max(45, border[(border.length * 0.95) | 0] * 1.6);
+  return { dist: blurred, thr };
 }
 
 function boxBlur(src, w, h, r) {
@@ -84,16 +114,29 @@ function otsu(gray) {
  * [arriba-izq, arriba-der, abajo-der, abajo-izq]. Si no la encuentra, devuelve casi toda la foto.
  */
 export function detectQuad(canvas) {
-  const { gray, w, h } = grayOf(canvas, 420);
+  const { gray, rgba, w, h } = grayOf(canvas, 420);
   const blur = boxBlur(gray, w, h, 2);
   const t = otsu(blur);
+  // Primero: claro O de otro color que la mesa. Si eso no da una hoja razonable, solo lo claro.
+  const diff = differsFromTable(rgba, w, h);
+  const both = new Uint8Array(w * h);
+  const bright = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    bright[i] = blur[i] > t ? 1 : 0;
+    both[i] = bright[i] || diff.dist[i] > diff.thr ? 1 : 0;
+  }
+  return findSheet(both, w, h) || findSheet(bright, w, h) || defaultQuad();
+}
+
+/** Componente conexa más grande de `fg` → 4 esquinas normalizadas, o null si no parece una hoja. */
+function findSheet(fg, w, h) {
   // Componente conexa clara más grande (que no sea solo el borde de la foto)
   const label = new Int32Array(w * h).fill(-1);
   const stack = new Int32Array(w * h);
   let bestId = -1, bestSize = 0, bestTouches = 0;
   let id = 0;
   for (let i = 0; i < w * h; i++) {
-    if (label[i] !== -1 || blur[i] <= t) continue;
+    if (label[i] !== -1 || !fg[i]) continue;
     let sp = 0, size = 0, touches = 0;
     stack[sp++] = i;
     label[i] = id;
@@ -102,10 +145,10 @@ export function detectQuad(canvas) {
       size++;
       const x = p % w, y = (p / w) | 0;
       if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touches++;
-      if (x > 0 && label[p - 1] === -1 && blur[p - 1] > t) { label[p - 1] = id; stack[sp++] = p - 1; }
-      if (x < w - 1 && label[p + 1] === -1 && blur[p + 1] > t) { label[p + 1] = id; stack[sp++] = p + 1; }
-      if (y > 0 && label[p - w] === -1 && blur[p - w] > t) { label[p - w] = id; stack[sp++] = p - w; }
-      if (y < h - 1 && label[p + w] === -1 && blur[p + w] > t) { label[p + w] = id; stack[sp++] = p + w; }
+      if (x > 0 && label[p - 1] === -1 && fg[p - 1]) { label[p - 1] = id; stack[sp++] = p - 1; }
+      if (x < w - 1 && label[p + 1] === -1 && fg[p + 1]) { label[p + 1] = id; stack[sp++] = p + 1; }
+      if (y > 0 && label[p - w] === -1 && fg[p - w]) { label[p - w] = id; stack[sp++] = p - w; }
+      if (y < h - 1 && label[p + w] === -1 && fg[p + w]) { label[p + w] = id; stack[sp++] = p + w; }
     }
     if (size > bestSize) {
       bestSize = size;
@@ -116,7 +159,7 @@ export function detectQuad(canvas) {
   }
   const area = bestSize / (w * h);
   // Si "la hoja" ocupa casi toda la foto y toca mucho el borde, no hay contraste con el fondo.
-  if (bestId < 0 || area < 0.12 || (area > 0.93 && bestTouches > (w + h) * 0.8)) return defaultQuad();
+  if (bestId < 0 || area < 0.08 || (area > 0.93 && bestTouches > (w + h) * 0.8)) return null;
 
   // Esquinas: puntos extremos en las diagonales
   let tl = [0, 0, Infinity], tr = [0, 0, -Infinity], br = [0, 0, -Infinity], bl = [0, 0, Infinity];
@@ -130,7 +173,9 @@ export function detectQuad(canvas) {
     if (d < bl[2]) bl = [x, y, d];
   }
   const q = [tl, tr, br, bl].map(([x, y]) => [(x + 0.5) / w, (y + 0.5) / h]);
-  if (quadArea(q) < 0.1) return defaultQuad();
+  if (quadArea(q) < 0.07) return null;
+  // Si la "hoja" toca mucho el borde de la foto, probablemente se mezcló con la mesa
+  if (bestTouches > (w + h) * 0.5) return null;
   return q;
 }
 
@@ -234,8 +279,9 @@ export function warp(canvas, quadN, maxSide = 2480, extraN = null) {
   let w = Math.max(lens.top, lens.bottom);
   let h = Math.max(lens.left, lens.right);
   const ratio = h / w;
-  for (const target of [1.4142, 1.2941, 1 / 1.4142, 1 / 1.2941]) {
-    if (Math.abs(ratio / target - 1) < 0.09) {
+  // Hojas A4/Carta (tolerancia 9 %) y cédulas o tarjetas ID-1 de 85,6 × 54 mm (5 %)
+  for (const [target, tol] of [[1.4142, 0.09], [1.2941, 0.09], [1 / 1.4142, 0.09], [1 / 1.2941, 0.09], [1 / 1.5858, 0.05], [1.5858, 0.05]]) {
+    if (Math.abs(ratio / target - 1) < tol) {
       h = w * target;
       break;
     }
