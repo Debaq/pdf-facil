@@ -292,7 +292,7 @@ button { font: inherit; color: inherit; }
 .drag-moving { transform: rotate(3deg); }
 
 /* Opciones */
-.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; padding: 20px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; padding: 20px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
 .option-group h3 { font-size: 1.05rem; margin-bottom: 10px; }
 .work h3 { font-size: 1.15rem; }
 .choice { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -549,7 +549,7 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
   /* En el celular, el color va arriba, justo bajo la foto */
   .scan-right { padding: 14px; }
   .scan-modes-title { order: -2; }
-  .scan-modes { order: -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .scan-modes { order: -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .scan-modes .choice-opt { padding: 8px 10px; gap: 8px; }
   .scan-modes .choice-dot { width: 20px; height: 20px; }
   .scan-modes small { font-size: 0.8rem; line-height: 1.2; }
@@ -1056,7 +1056,11 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .btn-back { padding: 0; width: 48px; }
   .step-label { display: none; }
   .step.active .step-label { display: inline; }
-  .page-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .page-card { min-width: 0; }
+  .page-card .btn { white-space: normal; max-width: 100%; }
+  .page-card .page-tools { gap: 4px; }
+  .options .choice-opt { flex-basis: 120px; min-width: 0; padding: 10px 12px; gap: 8px; }
   .file-list { grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .tool-grid { grid-template-columns: 1fr; gap: 10px; }
   .tool-card { padding: 14px 16px; }
