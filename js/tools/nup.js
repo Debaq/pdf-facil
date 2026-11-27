@@ -230,7 +230,7 @@ export default {
           const bytes = await build(src, opt, limit);
           const ps = await openPdf(new File([bytes], 'vista.pdf', { type: 'application/pdf' }));
           if (my !== token) {
-            ps.doc.destroy();
+            ps.doc.destroy?.();
             return;
           }
           const nodes = [];
@@ -242,10 +242,10 @@ export default {
             nodes.push(h('figure', { class: 'nup-fig' }, canvas, h('figcaption', {}, cap)));
           }
           if (my !== token) {
-            ps.doc.destroy();
+            ps.doc.destroy?.();
             return;
           }
-          prev?.doc.destroy();
+          prev?.doc.destroy?.();
           prev = ps;
           grid.replaceChildren(...nodes);
         } catch (e) {
