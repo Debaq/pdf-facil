@@ -546,6 +546,13 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
   .scan-right { position: static; }
   .scan-photo { max-height: 52dvh; }
   .scan-preview { max-height: 30dvh; }
+  /* En el celular, el color va arriba, justo bajo la foto */
+  .scan-right { padding: 14px; }
+  .scan-modes-title { order: -2; }
+  .scan-modes { order: -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .scan-modes .choice-opt { padding: 8px 10px; gap: 8px; }
+  .scan-modes .choice-dot { width: 20px; height: 20px; }
+  .scan-modes small { font-size: 0.8rem; line-height: 1.2; }
 }
 
 /* Escanear: qué es cada escaneo y armar hojas */
@@ -588,6 +595,7 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
   .nup-mode small { font-size: 0.76rem; }
   .nup-summary { padding: 8px 12px; font-size: 0.95rem; }
   .nup-canvas { max-height: 52vh; }
+}
 /* Comparar */
 .cmp-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 18px; }
 .cmp-slot { display: flex; flex-direction: column; gap: 10px; min-width: 0; }

@@ -375,7 +375,7 @@ export default {
         h('h3', {}, 'Así queda'),
         h('div', { class: 'scan-preview-box' }, preview),
         h('button', { class: 'btn btn-soft btn-sm', onClick: () => { rotate = (rotate + 90) % 360; updatePreview(); } }, icon('girar'), 'Girar'),
-        h('h3', {}, 'Cómo se ve'),
+        h('h3', { class: 'scan-modes-title' }, 'Cómo se ve'),
         modes,
         h('div', { class: 'sliders' }, sBr.el, sCt.el, h('button', { class: 'btn btn-ghost btn-sm', onClick: resetAdj }, icon('deshacer'), 'Restablecer')),
       );
@@ -416,6 +416,14 @@ export default {
         p.kind = sel.value;
         cmRow.hidden = p.kind !== 'otro';
         refreshActions();
+        // Una cédula en blanco y negro duro pierde la foto: pasarla a color.
+        if (p.kind === 'tarjeta' && p.mode === 'documento') {
+          p.mode = 'color';
+          runJob('Pasando a color…', () => bake(p)).then(() => {
+            showList();
+            toast('La pasé a color. Puedes cambiarlo tocando la imagen.', 'ok');
+          });
+        }
       });
       cm.addEventListener('input', () => (p.cm = Math.max(2, Math.min(60, Number(cm.value) || 10))));
       return h('div', { class: 'kind no-drag' }, sel, cmRow);
