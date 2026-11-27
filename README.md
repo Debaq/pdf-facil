@@ -13,7 +13,7 @@ El menú está en 4 grupos:
 | Grupo | Herramienta | Qué hace |
 |---|---|---|
 | Armar | Juntar PDF | Varios PDF en uno, ordenando las tarjetas con el mouse o el dedo |
-| | Ordenar páginas | Mover, girar y borrar páginas (con "Deshacer"); puede sumar páginas de otro PDF |
+| | Ordenar páginas | Mover, girar y borrar páginas (con "Deshacer"). También **agregar una hoja en blanco** (del tamaño de la vecina), **agregar páginas de otro PDF o fotos** (se ven sus miniaturas, se elige cuáles y dónde) y **reemplazar una página** por otra de otro PDF o por una foto. Lo que no se toca conserva texto y enlaces |
 | | Sacar páginas | Elegir páginas tocándolas (o escribiendo `1-3, 7`) → un PDF nuevo, o cada una por separado en un .zip |
 | Firmar y escribir | Firmar | Dibujar la firma (o subir una foto de ella, se le quita el fondo) y ponerla donde se toque; "Poner en todas las páginas". Guarda hasta 5 firmas en el equipo (lista con miniaturas, borrar una o todas). Sellos de timbre: Recibido (con fecha), Copia fiel, Aprobado, Pagado y Nombre + RUT |
 | | Escribir en el PDF | Texto (tamaño y color), fecha de hoy, marcas ✓ y ✗, resaltador (amarillo, el texto sigue legible), flechas y notas tipo post-it; para rellenar formularios. **Deshacer / Rehacer** (botón o Ctrl+Z, hasta 60 pasos) y **Mis datos** (nombre, RUT, dirección… guardados solo en este equipo, un toque los pone como texto) |
@@ -48,6 +48,7 @@ El menú está en 4 grupos:
 | Índice o marcadores | Crea el índice lateral del PDF (título → página), con miniaturas para elegir el destino y "Sugerir" a partir de los títulos del texto; muestra y reemplaza el índice existente |
 | PDF a texto o Word | Muestra el texto por página, lo copia, y lo baja como .txt o .docx básico (párrafos, títulos en negrita); OCR solo para páginas sin texto |
 | Leer en voz alta | speechSynthesis del navegador (local) con voz en español, resalta el párrafo en la hoja; reproducir/pausa, anterior/siguiente, velocidad, empezar desde una página; OCR para escaneos |
+| Firmar con certificado | Firma digital real con tu certificado .p12/.pfx (clave RSA): se abre con su clave (solo en el equipo, no se guarda), muestra a nombre de quién está (nombre, RUT, emisor, vigencia) y avisa si venció. Firma PDF con `adbe.pkcs7.detached` (SHA-256) como actualización incremental: el PDF original no se toca, y si ya tenía firmas siguen válidas. Opcional: recuadro visible ("Firmado digitalmente por…", fecha, y tu firma dibujada) en la página y esquina que elijas. Si el PDF tiene contraseña pide quitarla antes. Es una firma que prueba integridad e identidad del certificado; que sea Firma Electrónica Avanzada depende de quien emitió el certificado |
 
 **Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
 menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese
@@ -95,7 +96,7 @@ menú). La versión en uso se ve al pie del menú.
 - `sw.js` + `sw-precache.js`: funcionamiento sin internet.
 
 Librerías incluidas en `vendor/` (sin CDN, para que funcione sin internet):
-pdf.js 6.5 (Apache-2.0), pdf-lib 1.17 (MIT), SortableJS 1.15 (MIT), JSZip 3.10 (MIT/GPLv3),
+pdf.js 6.5 (Apache-2.0), pdf-lib 1.17 (MIT), node-forge 1.4 (BSD-3-Clause o GPLv2; solo se carga al usar "Firmar con certificado"), SortableJS 1.15 (MIT), JSZip 3.10 (MIT/GPLv3),
 qpdf 12.2 vía @neslinesli93/qpdf-wasm (Apache-2.0), tesseract.js 7 + datos `spa` best_int (Apache-2.0).
 
 El lector de letras del OCR (`vendor/tesseract`, ~14 MB, aunque cada equipo descarga solo ~6 MB) no se guarda al instalar:

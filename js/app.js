@@ -32,6 +32,7 @@ import bn from './tools/bn.js';
 import indice from './tools/indice.js';
 import texto from './tools/texto.js';
 import voz from './tools/voz.js';
+import certificado from './tools/certificado.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -41,14 +42,14 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
 // Palabras que usa la gente para pedir cada cosa (sin tildes ni mayúsculas; se comparan normalizadas).
 const KEYWORDS = {
   juntar: 'unir pegar juntar combinar fusionar mezclar agrupar varios en uno anexar agregar',
-  ordenar: 'ordenar mover cambiar orden reordenar girar rotar dar vuelta voltear paginas acomodar',
+  ordenar: 'ordenar mover cambiar orden reordenar girar rotar dar vuelta voltear paginas acomodar insertar agregar pagina hoja en blanco reemplazar cambiar una pagina poner pagina meter pagina sustituir',
   sacar: 'sacar una hoja borrar pagina eliminar quitar extraer separar hoja paginas cortar',
   fotos: 'foto fotos imagen imagenes jpg jpeg png a pdf convertir fotografia galeria',
   pdfafoto: 'pdf a foto imagen jpg png guardar como imagen convertir exportar',
@@ -75,6 +76,7 @@ const KEYWORDS = {
   reparar: 'reparar arreglar roto danado no abre corrupto no se puede abrir',
   indice: 'indice marcadores marcador contenido tabla de contenido capitulos secciones saltar navegar panel lateral titulos bookmarks',
   texto: 'texto copiar word docx txt convertir a word sacar el texto pasar a word editar contenido copiar y pegar',
+  certificado: 'certificado firma digital firma electronica avanzada p12 pfx token rut sello digital firmar con certificado firma avanzada validez legal notaria tramite',
   voz: 'voz leer en voz alta audio escuchar lector narrar hablar parlante oir dictar lectura',
 };
 const STOP = new Set('quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));

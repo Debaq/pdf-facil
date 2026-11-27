@@ -1,7 +1,9 @@
 // Ordenar, girar y borrar páginas de uno o más PDF.
 import { h, icon, plural, newId, baseName, toast } from '../util.js';
-import { openPdf, lazyThumb, buildPdf, pdfBlob } from '../pdf.js';
-import { dropZone, addMoreButton, runJob, finish, makeSortable, tip, bindDrop, showError } from '../ui.js';
+import { openPdf, lazyThumb, buildPdf, pdfBlob, pageSize } from '../pdf.js';
+import { addPhotoPage } from './fotos.js';
+import { askBlank, pageMenu, pickPages } from '../insertar.js';
+import { dropZone, runJob, finish, makeSortable, tip, bindDrop, showError } from '../ui.js';
 
 export default {
   id: 'ordenar',
@@ -12,7 +14,7 @@ export default {
   accepts: 'pdf',
 
   render(shell, ctx) {
-    let pages = []; // { id, src, index, rotate }
+    let pages = []; // { id, src, index, rotate } | { id, blank: {w,h}, rotate } | { id, photo: {file,url,sheet}, rotate }
     let history = [];
     let firstName = null;
     const cards = new Map(); // id -> elemento (se reutiliza para no redibujar miniaturas)
@@ -56,7 +58,9 @@ export default {
     function card(p) {
       if (cards.has(p.id)) return cards.get(p.id);
       const thumb = h('div', { class: 'thumb' });
-      lazyThumb(thumb, p.src, p.index + 1, 170);
+      if (p.blank) thumb.append(h('div', { class: 'blank-sheet', style: { 'aspect-ratio': `${p.blank.w} / ${p.blank.h}` } }, h('span', {}, 'Hoja en blanco')));
+      else if (p.photo) thumb.append(h('img', { src: p.photo.url, alt: p.photo.file.name, draggable: 'false' }));
+      else lazyThumb(thumb, p.src, p.index + 1, 170);
       const el = h(
         'div',
         { class: 'page-card sortable-item', 'data-id': p.id },
@@ -67,6 +71,7 @@ export default {
           { class: 'page-tools no-drag' },
           // Se busca por id: tras "Deshacer" los objetos de página son copias nuevas.
           h('button', { class: 'icon-btn', title: 'Girar', 'aria-label': 'Girar página', onClick: () => change(() => { const q = pages.find((x) => x.id === p.id); q.rotate = (q.rotate + 90) % 360; }) }, icon('girar')),
+          h('button', { class: 'icon-btn', title: 'Insertar o reemplazar', 'aria-label': 'Insertar o reemplazar página', onClick: () => pageActions(p.id) }, icon('mas')),
           h('button', { class: 'icon-btn danger', title: 'Borrar', 'aria-label': 'Borrar página', onClick: () => change(() => (pages = pages.filter((x) => x.id !== p.id))) }, icon('borrar')),
         ),
       );
@@ -76,27 +81,71 @@ export default {
 
     const undoBtn = h('button', { class: 'btn btn-soft', onClick: () => { if (history.length) { pages = history.pop(); draw(); toast('Cambio deshecho'); } } }, icon('deshacer'), 'Deshacer');
     const rotAll = h('button', { class: 'btn btn-soft', onClick: () => change(() => pages.forEach((p) => (p.rotate = (p.rotate + 90) % 360))) }, icon('girar'), 'Girar todas');
-    const more = addMoreButton({ accept: 'application/pdf,.pdf', label: 'Agregar páginas de otro PDF', filter: isPdf, onFiles: add });
+    // ---- Insertar / reemplazar ----
+    const idxOf = (id) => pages.findIndex((x) => x.id === id);
+    /** Tamaño (puntos) que debe tener una hoja en blanco puesta en la posición pos (junto a la vecina). */
+    async function neighborSize(pos) {
+      const nb = pages[pos - 1] || pages[pos];
+      if (!nb) return { w: 595.28, h: 841.89 };
+      let w = 595.28, hh = 841.89;
+      if (nb.blank) ({ w, h: hh } = nb.blank);
+      else if (nb.src) ({ width: w, height: hh } = await pageSize(nb.src, nb.index + 1));
+      return nb.rotate % 180 !== 0 ? { w: hh, h: w } : { w, h: hh };
+    }
+    const fromItem = (it, sheet) => (it.src ? { id: newId(), src: it.src, index: it.index, rotate: 0 } : { id: newId(), photo: { file: it.file, url: it.url, sheet }, rotate: 0 });
+    async function addBlank(pos) {
+      const size = await neighborSize(pos);
+      change(() => pages.splice(pos, 0, { id: newId(), blank: size, rotate: 0 }));
+      toast('Hoja en blanco agregada');
+    }
+    async function addFrom(pos) {
+      const r = await pickPages({ mode: 'agregar', total: pages.length, pos });
+      if (!r) return;
+      const news = r.items.map((it) => fromItem(it, r.sheet));
+      change(() => pages.splice(r.pos, 0, ...news));
+      toast(`${plural(news.length, 'página agregada', 'páginas agregadas')}`);
+    }
+    async function replaceAt(id) {
+      const r = await pickPages({ mode: 'reemplazar', total: pages.length, n: idxOf(id) + 1 });
+      if (!r || !r.items.length) return;
+      const np = fromItem(r.items[0], r.sheet);
+      change(() => { const i = idxOf(id); if (i >= 0) pages[i] = np; });
+      toast('Página reemplazada');
+    }
+    async function pageActions(id) {
+      const n = idxOf(id) + 1;
+      const what = await pageMenu(n);
+      if (what === 'blanco') await addBlank(n);
+      else if (what === 'otro') await addFrom(n);
+      else if (what === 'reemplazar') await replaceAt(id);
+    }
+    const blankBtn = h('button', { class: 'btn btn-soft ins-btn', onClick: async () => { const pos = await askBlank(pages.length, pages.length); if (pos != null) addBlank(pos); } }, icon('mas'), 'Agregar hoja en blanco');
+    const more = h('button', { class: 'btn btn-soft ins-btn', onClick: () => addFrom(pages.length) }, icon('fotos'), 'Agregar páginas de otro PDF o fotos');
 
     const zone = dropZone({
       accept: 'application/pdf,.pdf',
       multiple: false,
       title: 'Elige el PDF que quieres ordenar',
-      hint: 'Después vas a ver todas sus páginas y podrás moverlas, girarlas o borrarlas.',
+      hint: 'Después vas a ver todas sus páginas y podrás moverlas, girarlas, borrarlas, agregar hojas o cambiar una por otra.',
       filter: isPdf,
       onFiles: add,
     });
     const work = h(
       'section',
       { class: 'work' },
-      tip('mano', 'Arrastra una página para moverla. Usa ', icon('girar', 'inline'), ' para girarla y ', icon('borrar', 'inline'), ' para borrarla.'),
-      h('div', { class: 'toolbar' }, undoBtn, rotAll, more),
+      tip('mano', 'Arrastra una página para moverla. Usa ', icon('girar', 'inline'), ' para girarla, ', icon('borrar', 'inline'), ' para borrarla y ', icon('mas', 'inline'), ' para agregar una hoja o cambiar esa página por otra.'),
+      h('div', { class: 'toolbar' }, undoBtn, rotAll, blankBtn, more),
       grid,
     );
     bindDrop(work, (fl) => add([...fl].filter(isPdf)));
 
+    const refs = () => pages.map((p) => (p.blank
+      ? { rotate: p.rotate, make: async (out) => out.addPage([p.blank.w, p.blank.h]) }
+      : p.photo
+        ? { rotate: p.rotate, make: (out) => addPhotoPage(out, p.photo.file, p.photo.sheet) }
+        : p));
     async function go() {
-      const bytes = await runJob('Guardando tu PDF…', (b) => buildPdf(pages, (d, t) => b.progress(d, t)));
+      const bytes = await runJob('Guardando tu PDF…', (b) => buildPdf(refs(), (d, t) => b.progress(d, t)));
       if (!bytes) return;
       shell.setStep(3);
       finish({ blob: pdfBlob(bytes), name: `${baseName(firstName)} (ordenado).pdf`, onMore: () => shell.setStep(2), onMenu: ctx.goMenu });

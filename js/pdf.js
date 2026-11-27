@@ -137,6 +137,7 @@ export async function libDoc(src, { fresh = false } = {}) {
 /**
  * Arma un PDF nuevo con las páginas indicadas, en ese orden.
  * refs: [{ src, index (desde 0), rotate (0/90/180/270 extra) }]
+ * o bien { make: async (out) => página ya agregada a out, rotate } para hojas creadas al vuelo.
  */
 export async function buildPdf(refs, onProgress) {
   const out = await PDFLib.PDFDocument.create();
@@ -144,6 +145,7 @@ export async function buildPdf(refs, onProgress) {
   const copied = new Map();
   const bySrc = new Map();
   for (const r of refs) {
+    if (r.make) continue; // página creada al vuelo (hoja en blanco, foto)
     if (!bySrc.has(r.src)) bySrc.set(r.src, new Set());
     bySrc.get(r.src).add(r.index);
   }
@@ -158,9 +160,9 @@ export async function buildPdf(refs, onProgress) {
     await nextFrame();
   }
   for (const r of refs) {
-    const page = copied.get(srcKey(r.src, r.index));
+    const page = r.make ? await r.make(out) : copied.get(srcKey(r.src, r.index));
     if (r.rotate) page.setRotation(PDFLib.degrees((page.getRotation().angle + r.rotate) % 360));
-    out.addPage(page);
+    if (!r.make) out.addPage(page);
   }
   out.setProducer('PDF Fácil');
   out.setCreator('PDF Fácil');
