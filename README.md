@@ -16,7 +16,7 @@ El menú está en 4 grupos:
 | | Ordenar páginas | Mover, girar y borrar páginas (con "Deshacer"); puede sumar páginas de otro PDF |
 | | Sacar páginas | Elegir páginas tocándolas (o escribiendo `1-3, 7`) → un PDF nuevo, o cada una por separado en un .zip |
 | Firmar y escribir | Firmar | Dibujar la firma (o subir una foto de ella, se le quita el fondo) y ponerla donde se toque; "Poner en todas las páginas". Guarda hasta 5 firmas en el equipo (lista con miniaturas, borrar una o todas). Sellos de timbre: Recibido (con fecha), Copia fiel, Aprobado, Pagado y Nombre + RUT |
-| | Escribir en el PDF | Texto (tamaño y color), fecha de hoy, marcas ✓ y ✗, resaltador (amarillo, el texto sigue legible), flechas y notas tipo post-it; para rellenar formularios |
+| | Escribir en el PDF | Texto (tamaño y color), fecha de hoy, marcas ✓ y ✗, resaltador (amarillo, el texto sigue legible), flechas y notas tipo post-it; para rellenar formularios. **Deshacer / Rehacer** (botón o Ctrl+Z, hasta 60 pasos) y **Mis datos** (nombre, RUT, dirección… guardados solo en este equipo, un toque los pone como texto) |
 | | Numerar páginas | Posición en una hoja de ejemplo, formatos "1", "Página 1", "1 de 10"…, saltar portada, vista previa en vivo |
 | | Marca de agua | "CONFIDENCIAL", "COPIA"… grande en diagonal o repetida, color e intensidad, vista previa en vivo |
 | Convertir | Fotos a PDF | Fotos/escaneos a PDF (A4, Carta o tamaño de la foto; respeta la orientación del celular) |
@@ -31,7 +31,7 @@ El menú está en 4 grupos:
 | Herramienta | Qué hace |
 |---|---|
 | Escanear | Foto de una hoja (en el celular abre la cámara; en el PC usa la webcam en vivo, con contorno cuando ve la hoja): detecta la hoja sola, 4 esquinas con lupa para ajustar, la endereza y la limpia (documento B/N, boleta de letra pálida, gris, color u original, con brillo y contraste) con vista previa en vivo, quitando dedos y sombras de los bordes. "Escanear varias seguidas": foto tras foto sin editor (cámara abierta en el PC; "Siguiente foto" en el celular), ajustes al final y cédulas directo a una hoja a tamaño real. Hojas dobladas o curvas: doble clic sobre un borde agrega un punto que sigue el borde real. Varias hojas, ordenables, y PDF en A4/Carta. Casilla "Que se pueda buscar y copiar el texto" (OCR en español al crear el PDF, con capa de texto invisible; si no se puede descargar el lector, el PDF sale igual sin texto y avisa). "Separar en dos": libro o cuaderno abierto → una página por lado, con el lomo detectado solo y la línea de corte arrastrable; se puede deshacer |
-| Rellenar formulario | Recuadros celestes sobre los campos reales del PDF (texto, casillas, opciones, listas). Opción "que no se pueda cambiar después". Si el PDF no tiene campos, ofrece abrirlo en "Escribir en el PDF" |
+| Rellenar formulario | Recuadros celestes sobre los campos reales del PDF (texto, casillas, opciones, listas). Opción "que no se pueda cambiar después". Si el PDF no tiene campos, ofrece abrirlo en "Escribir en el PDF". "Rellenar con mis datos" empareja nombre, RUT, dirección, etc. con los campos (sin pisar lo ya escrito) y avisa si el RUT parece mal |
 | Tapar datos | Recuadros negros arrastrando sobre la hoja, o "buscar y tapar" un dato en todas las páginas. Lo tapado se borra de verdad: esas páginas quedan como imagen y se quitan los datos ocultos del archivo |
 | Varias páginas por hoja | Para imprimir ahorrando papel: 2, 4, 6 o 9 páginas por hoja, o "Folleto" (doble faz, doblado al medio, con las páginas en el orden correcto y en blanco para completar). Hoja A4 o Carta, orientación automática, borde fino opcional, vista previa en vivo y aviso de cuántas hojas se usarán. Respeta las páginas giradas |
 | Comparar dos versiones | Eliges el PDF anterior y el nuevo; compara el texto palabra por palabra (aunque cambien los saltos de línea) y muestra un resumen ("12 cambios: 7 agregados, 5 quitados, en las páginas 1 y 3") y las dos versiones lado a lado con lo quitado en rojo y lo agregado en verde. Botones "Cambio anterior / siguiente". Si un PDF es un escaneo (sin texto), ofrece comparar las hojas como imagen y marca las zonas distintas. Opcional: descargar un informe en PDF |
@@ -90,7 +90,7 @@ menú). La versión en uso se ve al pie del menú.
 - `js/pdf.js`: lectura con pdf.js (miniaturas, que se dibujan solo cuando aparecen en pantalla) y escritura con pdf-lib. Los PDF con restricciones (cifrados sin contraseña de apertura) se desbloquean con qpdf antes de escribirlos.
 - `js/viewer.js`: página en grande + tira de miniaturas; convierte lo que se ve en pantalla a coordenadas del PDF (incluye páginas giradas).
 - `js/scan.js`: motor del escáner sin librerías (detección de la hoja por umbral de Otsu + componente conexa, homografía para enderezar, y "luz del papel" por bloques para quitar sombras).
-- `js/editor.js` + `js/firma-pad.js`: firmar y escribir. `js/compress.js`: achicar solo las imágenes. `js/qpdf.js`: contraseñas.
+- `js/editor.js` + `js/firma-pad.js`: firmar y escribir. `js/misdatos.js`: Mis datos (localStorage `pdffacil.misdatos`). `js/compress.js`: achicar solo las imágenes. `js/qpdf.js`: contraseñas.
 - `js/tools/*.js`: una herramienta por archivo.
 - `sw.js` + `sw-precache.js`: funcionamiento sin internet.
 

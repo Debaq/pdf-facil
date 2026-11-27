@@ -5,6 +5,7 @@ import { dropZone, runJob, finish, showError, tip } from './ui.js';
 import { createViewer, pointIn, toPdf } from './viewer.js';
 import { savedSignatures } from './firma-pad.js';
 import { pickSignature, pickStamp, fechaCL } from './sellos.js';
+import { loadDatos, listaDatos, editarDatos, borrarDatos, rutValido, AVISO_RUT } from './misdatos.js';
 
 const COLORS = { negro: [0.1, 0.1, 0.1], azul: [0.1, 0.25, 0.66], rojo: [0.78, 0.12, 0.12] };
 const css = (c) => `rgb(${COLORS[c].map((v) => Math.round(v * 255)).join(',')})`;
@@ -35,6 +36,10 @@ function stampImage(kind, color = 'azul') {
 const today = () => fechaCL();
 const HL_COLOR = [1, 0.92, 0.1];
 const NOTE_PAD = 6; // puntos
+const MAX_UNDO = 60;
+const snap = (list) => list.map((it) => ({ ...it }));
+const sameItem = (a, b) => { const ka = Object.keys(a); return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]); };
+const sameState = (a, b) => a.length === b.length && a.every((it, i) => sameItem(it, b[i]));
 const hasContent = (it) => (it.type === 'text' || it.type === 'note' ? !!it.text.trim() : true);
 
 /** Parte el texto en líneas que caben en `maxW` puntos. */
@@ -92,6 +97,41 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
       let selected = null;
       let placing = null; // { kind, img?, aspect?, text? }
       let lastSignature = null;
+      // Historial para deshacer / rehacer (por documento): cada paso es una copia de la lista de cosas.
+      let undoStack = [];
+      let redoStack = [];
+      let lastState = [];
+      let textTimer = null;
+      const resetHistory = () => { undoStack = []; redoStack = []; lastState = snap(items); clearTimeout(textTimer); };
+      function commit() {
+        clearTimeout(textTimer);
+        const cur = snap(items);
+        if (sameState(cur, lastState)) return;
+        undoStack.push(lastState);
+        if (undoStack.length > MAX_UNDO) undoStack.shift();
+        redoStack = [];
+        lastState = cur;
+        updateUndoBtns();
+      }
+      function restore(state) {
+        items = snap(state);
+        lastState = snap(state);
+        if (!items.some((x) => x.id === selected)) selected = null;
+        placing = null;
+        refresh();
+      }
+      function undo() {
+        commit();
+        if (!undoStack.length) return;
+        redoStack.push(lastState);
+        restore(undoStack.pop());
+      }
+      function redo() {
+        commit();
+        if (!redoStack.length) return;
+        undoStack.push(lastState);
+        restore(redoStack.pop());
+      }
       const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 
       async function open(files) {
@@ -107,6 +147,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         src = s;
         items = [];
         selected = null;
+        resetHistory();
         draw();
         if (start === 'firma') setTimeout(startSignature, 300);
       }
@@ -159,9 +200,46 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         refresh();
       };
 
+      const undoBtn = h('button', { class: 'tool-btn', 'data-act': 'deshacer', title: 'Deshacer (Ctrl+Z)', onClick: undo }, icon('deshacer'), h('span', {}, 'Deshacer'));
+      const redoBtn = h('button', { class: 'tool-btn', 'data-act': 'rehacer', title: 'Rehacer (Ctrl+Mayús+Z)', onClick: redo }, icon('deshacer'), h('span', {}, 'Rehacer'));
+      redoBtn.querySelector('.ico')?.classList.add('flip');
+      const updateUndoBtns = () => {
+        undoBtn.disabled = !undoStack.length;
+        redoBtn.disabled = !redoStack.length;
+        const ab = document.querySelectorAll('.act-undo-row [data-act=deshacer-bar], .act-undo-row [data-act=rehacer-bar]');
+        ab.forEach((b) => (b.disabled = b.dataset.act === 'deshacer-bar' ? !undoStack.length : !redoStack.length));
+      };
+      const misDatosBtn = h('button', { class: 'tool-btn', 'data-act': 'misdatos', onClick: () => toggleDatos() }, icon('formulario'), h('span', {}, 'Mis datos'));
+      const datosStrip = h('div', { class: 'md-strip', hidden: true });
+      let datosOpen = false;
+      function drawDatos() {
+        datosStrip.hidden = !datosOpen;
+        if (!datosOpen) return;
+        const list = listaDatos();
+        const chips = list.map((d) =>
+          h('button', { class: 'md-chip', 'data-dato': d.key, title: `Poner: ${d.value}`, onClick: () => {
+            if (d.key === 'rut' && !rutValido(d.value)) toast(AVISO_RUT, 'error');
+            placing = { kind: 'texto', text: d.value };
+            refresh();
+          } }, h('small', {}, d.label), h('span', {}, d.value)));
+        datosStrip.replaceChildren(
+          ...chips,
+          h('button', { class: 'btn btn-ghost btn-sm', onClick: async () => { await editarDatos(); drawDatos(); } }, icon('texto'), 'Editar mis datos'),
+          ...(list.length ? [h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { borrarDatos(); toast('Se borraron tus datos de este equipo.'); drawDatos(); } }, icon('borrar'), 'Borrar mis datos de este equipo')] : []),
+        );
+      }
+      async function toggleDatos() {
+        if (!datosOpen && !listaDatos().length) {
+          await editarDatos(); // todavía no hay nada guardado: se ofrece guardarlos ahí mismo
+          if (!listaDatos().length) return;
+        }
+        datosOpen = !datosOpen;
+        drawDatos();
+      }
       const toolbar = h(
         'div',
         { class: 'edit-toolbar' },
+        h('div', { class: 'undo-group' }, undoBtn, redoBtn),
         h('button', { class: 'tool-btn', onClick: () => startSignature() }, icon('firma'), h('span', {}, 'Firma')),
         h('button', { class: 'tool-btn', onClick: () => startStamp() }, icon('sello'), h('span', {}, 'Sello')),
         h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'texto' }) }, icon('texto'), h('span', {}, 'Texto')),
@@ -171,6 +249,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'hl' }) }, icon('resaltar'), h('span', {}, 'Resaltar')),
         h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'flecha' }) }, icon('flecha'), h('span', {}, 'Flecha')),
         h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'nota' }) }, icon('nota'), h('span', {}, 'Nota')),
+        misDatosBtn,
       );
       const sigTools = h('div', { class: 'sig-tools' });
       const refreshSigTools = () => {
@@ -202,7 +281,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           const hh = (w * viewer.vp.width) / placing.aspect / viewer.vp.height;
           Object.assign(it, { type: 'img', img: placing.img, aspect: placing.aspect, w, x: clamp(p.x - w / 2, 0, 1 - w), y: clamp(p.y - hh / 2, 0, 1 - hh) });
         } else {
-          Object.assign(it, { type: 'text', text: placing.kind === 'fecha' ? today() : '', size: 12, color: 'negro', x: p.x, y: clamp(p.y - 0.01, 0, 0.98) });
+          Object.assign(it, { type: 'text', text: placing.kind === 'fecha' ? today() : placing.text || '', size: 12, color: 'negro', x: p.x, y: clamp(p.y - 0.01, 0, 0.98) });
         }
         items.push(it);
         selected = it.id;
@@ -246,7 +325,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           const tiny = kind === 'hl' ? it.w < 0.008 || it.h < 0.004 : Math.hypot((it.x2 - it.x1) * viewer.vp.width, (it.y2 - it.y1) * viewer.vp.height) < 12;
           if (tiny) items = items.filter((x) => x !== it);
           else selected = it.id;
-          refresh();
+          refresh(); // (refresh guarda el paso en el historial)
         };
         layer.addEventListener('pointermove', move);
         layer.addEventListener('pointerup', up);
@@ -289,6 +368,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           target.removeEventListener('pointerup', up);
           target.removeEventListener('pointercancel', up);
           renderLayer();
+          if (moved) commit();
           if (!moved && (it.type === 'text' || it.type === 'note')) el.querySelector('.text-edit')?.focus();
         };
         target.addEventListener('pointermove', move);
@@ -350,7 +430,12 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           const edit = h('div', { class: 'text-edit', contenteditable: 'plaintext-only', spellcheck: 'false', 'data-placeholder': 'Escribe aquí' });
           if (edit.contentEditable !== 'plaintext-only') edit.contentEditable = 'true';
           edit.textContent = it.text;
-          edit.addEventListener('input', () => (it.text = edit.innerText.replace(/\n$/, '')));
+          edit.addEventListener('input', () => {
+            it.text = edit.innerText.replace(/\n$/, '');
+            clearTimeout(textTimer);
+            textTimer = setTimeout(commit, 800);
+          });
+          edit.addEventListener('blur', () => commit());
           edit.addEventListener('focus', () => {
             if (selected !== it.id) {
               selected = it.id;
@@ -360,7 +445,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
             }
           });
           edit.addEventListener('pointerdown', (e) => e.stopPropagation());
-          const sizeBtn = (d, label) => h('button', { class: 'bar-btn', title: d > 0 ? 'Letra más grande' : 'Letra más chica', onClick: () => { it.size = clamp(it.size + d, 6, 72); place(el, it); } }, label);
+          const sizeBtn = (d, label) => h('button', { class: 'bar-btn', title: d > 0 ? 'Letra más grande' : 'Letra más chica', onClick: () => { it.size = clamp(it.size + d, 6, 72); place(el, it); commit(); } }, label);
           el = h(
             'div',
             { class: `item ${it.type === 'note' ? 'item-note' : 'item-text'}${isSel ? ' selected' : ''}`, 'data-id': it.id, style: { fontFamily: FONT } },
@@ -370,7 +455,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
             it.type === 'note' && h('span', { class: 'item-resize', title: 'Cambiar ancho', onPointerdown: (e) => dragItem(e, it, el, 'resize') }),
             h('div', { class: 'item-bar', hidden: !isSel, onPointerdown: (e) => e.stopPropagation() },
               sizeBtn(-2, 'A−'), sizeBtn(2, 'A+'),
-              ...(it.type === 'note' ? [] : Object.keys(COLORS).map((c) => h('button', { class: 'bar-color', title: c, style: { background: css(c) }, onClick: () => { it.color = c; place(el, it); } }))),
+              ...(it.type === 'note' ? [] : Object.keys(COLORS).map((c) => h('button', { class: 'bar-color', title: c, style: { background: css(c) }, onClick: () => { it.color = c; place(el, it); commit(); } }))),
             ),
           );
         }
@@ -440,6 +525,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
             target.removeEventListener('pointerup', up);
             target.removeEventListener('pointercancel', up);
             renderLayer();
+            commit();
           };
           target.addEventListener('pointermove', move);
           target.addEventListener('pointerup', up);
@@ -451,7 +537,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         h2.addEventListener('pointerdown', (e) => drag(e, 'p2'));
         if (isSel) {
           anchor.append(
-            h('div', { class: 'item-bar' }, ...Object.keys(COLORS).map((c) => h('button', { class: 'bar-color', title: c, style: { background: css(c) }, onClick: () => { it.color = c; renderLayer(); } }))),
+            h('div', { class: 'item-bar' }, ...Object.keys(COLORS).map((c) => h('button', { class: 'bar-color', title: c, style: { background: css(c) }, onClick: () => { it.color = c; renderLayer(); commit(); } }))),
             h('button', { class: 'item-del arrow-del', title: 'Borrar', 'aria-label': 'Borrar', onClick: () => remove(it) }, icon('cerrar')),
           );
         }
@@ -476,12 +562,20 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
       }
 
       function refresh() {
+        commit();
         setTip();
+        drawDatos();
+        updateUndoBtns();
         refreshSigTools();
         renderLayer();
         viewer?.refreshBadges();
         const n = items.filter(hasContent).length;
+        // En el celular el Deshacer también va en la barra de abajo, siempre a mano.
+        const actU = h('button', { class: 'btn btn-soft btn-sm act-undo', 'data-act': 'deshacer-bar', 'aria-label': 'Deshacer', disabled: !undoStack.length, onClick: undo }, icon('deshacer'), h('span', { class: 'lbl' }, 'Deshacer'));
+        const actR = h('button', { class: 'btn btn-soft btn-sm act-undo', 'data-act': 'rehacer-bar', 'aria-label': 'Rehacer', disabled: !redoStack.length, onClick: redo }, icon('deshacer'), h('span', { class: 'lbl' }, 'Rehacer'));
+        actR.querySelector('.ico')?.classList.add('flip');
         shell.setActions(
+          h('div', { class: 'act-undo-row' }, actU, actR),
           h('p', { class: 'action-info' }, n ? `${plural(n, 'cosa agregada', 'cosas agregadas')}` : 'Aún no agregas nada'),
           h('button', { class: 'btn btn-primary btn-lg', disabled: !n, onClick: save }, icon('descargar'), 'Guardar y descargar'),
         );
@@ -561,6 +655,15 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
 
       document.addEventListener('keydown', (e) => {
         if (!viewer?.el.isConnected) return;
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+          const a = document.activeElement;
+          // Dentro de un texto o de una ventana, Ctrl+Z es del propio campo.
+          if (a?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a?.tagName || '') || document.querySelector('.modal-back')) return;
+          e.preventDefault();
+          if (e.key.toLowerCase() === 'y' || e.shiftKey) redo();
+          else undo();
+          return;
+        }
         if (e.key === 'Escape' && placing) {
           placing = null;
           refresh();
@@ -587,7 +690,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         viewer.layer.addEventListener('pointerdown', onLayerDown);
         viewer.layer.classList.add('free'); // los botones de cada elemento pueden salirse de la hoja
         shell.main.replaceChildren(
-          h('section', { class: 'work' }, h('div', { class: 'edit-head' }, toolbar, sigTools), tipBox, viewer.el),
+          h('section', { class: 'work' }, h('div', { class: 'edit-head' }, toolbar, sigTools), datosStrip, tipBox, viewer.el),
         );
         refresh();
       }
