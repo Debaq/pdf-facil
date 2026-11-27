@@ -23,8 +23,21 @@ export function loadTesseract() {
   return tessPromise;
 }
 
+/** Crea el lector de letras en español (logger recibe el progreso de tesseract). */
+export async function createOcrWorker(logger) {
+  const T = await loadTesseract();
+  return T.createWorker('spa', 1, {
+    workerPath: `${BASE}worker.min.js`,
+    corePath: `${BASE}core/`,
+    langPath: `${BASE}lang/`,
+    workerBlobURL: false,
+    gzip: true,
+    logger,
+  });
+}
+
 /** Agrega una línea de texto invisible que ocupa exactamente el recuadro dado. */
-function invisibleLine(page, fontKey, font, text, { x, y, width, size, angle }) {
+export function invisibleLine(page, fontKey, font, text, { x, y, width, size, angle }) {
   const natural = font.widthOfTextAtSize(text, size);
   if (natural <= 0) return;
   const L = PDFLib;
@@ -44,7 +57,7 @@ function invisibleLine(page, fontKey, font, text, { x, y, width, size, angle }) 
   );
 }
 
-function cleanText(font, s) {
+export function cleanText(font, s) {
   let out = '';
   for (const ch of s.replace(/\s+/g, ' ').trim()) {
     try {

@@ -2,11 +2,13 @@
 import { h, icon, newId, plural, toast, nextFrame, UserError } from '../util.js';
 import { pdfBlob, canvasToBlob, isImageFile } from '../pdf.js';
 import { runJob, finish, makeSortable, tip, choice, showError, bindDrop } from '../ui.js';
-import { loadPhoto, detectQuad, defaultQuad, processPage, rotateCanvas, outline, SIDES, DEFAULT_ADJ } from '../scan.js';
+import { loadPhoto, detectQuad, defaultQuad, processPage, rotateCanvas, outline, detectSpine, SIDES, DEFAULT_ADJ } from '../scan.js';
+import { createOcrWorker, invisibleLine, cleanText } from './ocr.js';
 import { capturePhoto, hasCamera } from '../camara.js';
 
 const SHEETS = { a4: [595.28, 841.89], carta: [612, 792] };
 const SHEET_MM = { a4: [210, 297], carta: [215.9, 279.4] };
+const SPINE_HINT = 0.5; // desde qué fuerza del lomo se sugiere "Separar en dos"
 const MM = 72 / 25.4; // puntos por milímetro
 const CARD = [85.6, 53.98]; // cédula / tarjeta (ID-1)
 const KINDS = [
@@ -55,12 +57,44 @@ const touch = matchMedia('(pointer: coarse)').matches;
 // En el celular se usa la cámara del teléfono (mejor foto); en el PC, la webcam en vivo.
 const webcam = !touch && hasCamera();
 const canShoot = touch || webcam;
+// Texto buscable (OCR) al crear el PDF: se recuerda la elección.
+const OCR_KEY = 'pdffacil.escanear.ocr';
+const ocrSaved = () => { try { return localStorage.getItem(OCR_KEY) === '1'; } catch { return false; } };
+const ocrSave = (v) => { try { localStorage.setItem(OCR_KEY, v ? '1' : '0'); } catch { /* sin almacenamiento */ } };
 
 async function readPhoto(file, maxSide) {
   try {
     return await loadPhoto(file, maxSide);
   } catch {
     throw new UserError(`No se pudo leer la foto "${file.name}". Si es de iPhone (HEIC), envíatela como JPG.`);
+  }
+}
+
+
+/** Lee con OCR la imagen de una hoja y agrega el texto invisible sobre el recuadro donde quedó dibujada. */
+async function addTextLayer(ocr, page, dest, w, hh, jpg) {
+  const { data } = await ocr.worker.recognize(new Blob([jpg], { type: 'image/jpeg' }), {}, { blocks: true });
+  const font = ocr.pdfFont;
+  const fontKey = page.node.newFontDictionary(font.name, font.ref);
+  const kx = dest.width / w;
+  const ky = dest.height / hh;
+  for (const block of data.blocks || []) {
+    for (const para of block.paragraphs) {
+      for (const line of para.lines) {
+        const text = cleanText(font, line.text);
+        if (!text || line.confidence < 30) continue;
+        const bb = line.bbox;
+        const hPt = (bb.y1 - bb.y0) * ky;
+        const bl = line.baseline?.y0 ? (line.baseline.y0 + line.baseline.y1) / 2 : bb.y1 - (bb.y1 - bb.y0) * 0.2;
+        invisibleLine(page, fontKey, font, text, {
+          x: dest.x + bb.x0 * kx,
+          y: dest.y + dest.height - bl * ky,
+          width: (bb.x1 - bb.x0) * kx,
+          size: Math.max(2, hPt * 0.8),
+          angle: 0,
+        });
+      }
+    }
   }
 }
 
@@ -80,6 +114,7 @@ export default {
     let lastMode = 'documento';
     let lastAdj = { ...DEFAULT_ADJ };
     let lastClean = true; // quitar dedos y sombras de los bordes
+    let ocrWanted = ocrSaved(); // agregar texto buscable al crear el PDF
 
     // ---------- Entradas de fotos ----------
     const camInput = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
@@ -148,8 +183,28 @@ export default {
 
     /** Procesa a resolución final y guarda como JPEG (no se guardan imágenes gigantes en memoria). */
     async function bake(page, photo) {
-      photo ??= await readPhoto(page.file, 3000);
-      const c = processPage(photo, { quad: page.quad, extra: page.extra, mode: page.mode, adj: page.adj, clean: page.clean && page.kind !== 'tarjeta' }, 2480);
+      const hf = page.half;
+      photo ??= await readPhoto(page.file, hf ? 3200 : 3000);
+      let c = processPage(photo, { quad: page.quad, extra: page.extra, mode: page.mode, adj: page.adj, clean: page.clean && page.kind !== 'tarjeta', rotate: hf ? hf.pre : 0 }, hf ? 3600 : 2480);
+      if (hf) {
+        // Página doble: se queda con la mitad izquierda o derecha de la hoja enderezada
+        const cut = Math.round(c.width * hf.f);
+        const [x0, x1] = hf.side === 'L' ? [0, cut] : [cut, c.width];
+        const half = document.createElement('canvas');
+        half.width = Math.max(1, x1 - x0);
+        half.height = c.height;
+        half.getContext('2d').drawImage(c, x0, 0, x1 - x0, c.height, 0, 0, x1 - x0, c.height);
+        c.width = c.height = 0;
+        c = half;
+        page.kind = 'hoja';
+      } else if (page.kind !== 'tarjeta') {
+        // ¿Parece un libro abierto? (hoja apaisada con lomo claro)
+        try {
+          const g = processPage(photo, { quad: page.quad, extra: page.extra, mode: 'gris', adj: DEFAULT_ADJ, clean: false, rotate: page.rotate }, 500);
+          const sp = g.width > g.height * 1.15 ? detectSpine(g) : null;
+          page.spine = sp && sp.strength >= SPINE_HINT ? { x: sp.x } : null;
+        } catch { page.spine = null; }
+      }
       page.blob = await canvasToBlob(c, 'image/jpeg', ['documento', 'boleta', 'gris'].includes(page.mode) ? 0.82 : 0.86);
       page.w = c.width;
       page.h = c.height;
@@ -179,6 +234,7 @@ export default {
     }
 
     async function editExisting(page) {
+      if (page.half) return openSplit(page);
       const photo = await runJob('Abriendo…', () => readPhoto(page.file, 2000));
       if (photo) openEditor(page, photo, false);
     }
@@ -404,7 +460,10 @@ export default {
         { class: 'scan-right' },
         h('h3', {}, 'Así queda'),
         h('div', { class: 'scan-preview-box' }, preview),
-        h('button', { class: 'btn btn-soft btn-sm', onClick: () => { rotate = (rotate + 90) % 360; updatePreview(); } }, icon('girar'), 'Girar'),
+        h('div', { class: 'toolbar' },
+          h('button', { class: 'btn btn-soft btn-sm', onClick: () => { rotate = (rotate + 90) % 360; updatePreview(); } }, icon('girar'), 'Girar'),
+          h('button', { class: 'btn btn-soft btn-sm scan-split-btn', title: 'Para un libro o cuaderno abierto: sale una página por cada lado', onClick: () => splitNow() }, icon('recortar'), 'Separar en dos páginas'),
+        ),
         h('h3', { class: 'scan-modes-title' }, 'Cómo se ve'),
         modes,
         cleanRow,
@@ -412,8 +471,8 @@ export default {
       );
       shell.main.replaceChildren(h('section', { class: 'scan-editor' }, left, right));
 
-      const done = async () => {
-        const ok = await runJob('Enderezando y limpiando…', async () => {
+      const commit = () =>
+        runJob('Enderezando y limpiando…', async () => {
           Object.assign(page, { quad, extra, mode, rotate, clean, review: false, adj: { ...adj } });
           if (!looksLikeCard(photo, quad)) lastClean = clean;
           if (!looksLikeCard(photo, quad)) lastMode = mode;
@@ -421,14 +480,118 @@ export default {
           await bake(page);
           return true;
         });
-        if (!ok) return;
+      const done = async () => {
+        if (!(await commit())) return;
         if (isNew) pages.push(page);
         showList();
+      };
+      const splitNow = async () => {
+        if (!(await commit())) return;
+        if (isNew) { pages.push(page); isNew = false; }
+        openSplit(page);
       };
       shell.setActions(
         h('button', { class: 'btn btn-ghost', onClick: () => (pages.length ? showList() : showStart()) }, isNew ? 'Descartar esta foto' : 'Cancelar'),
         h('button', { class: 'btn btn-primary btn-lg', onClick: done }, icon('check'), isNew ? 'Usar esta hoja' : 'Guardar cambios'),
       );
+    }
+
+
+    // ---------- Separar páginas dobles (libro o cuaderno abierto) ----------
+    /** Pantalla para elegir dónde cortar: la línea se detecta sola (lomo) y se puede arrastrar. */
+    async function openSplit(page) {
+      const base = page.half ? page.half.orig : page;
+      const photo = await runJob('Abriendo…', () => readPhoto(base.file, 2000));
+      if (!photo) return showList();
+      shell.setStep(2);
+      const st = { quad: base.quad, extra: base.extra, mode: base.mode, adj: base.adj, clean: base.clean && base.kind !== 'tarjeta', rotate: base.rotate };
+      const view = processPage(photo, st, 1100);
+      const guess = detectSpine(processPage(photo, { ...st, mode: 'gris', adj: DEFAULT_ADJ, clean: false }, 500)).x;
+      let f = page.half ? page.half.f : guess;
+      const clampF = (v) => Math.min(0.85, Math.max(0.15, v));
+      f = clampF(f);
+
+      view.className = 'scan-split-img';
+      const lineEl = h('div', { class: 'scan-split-line', tabindex: '0', role: 'slider', 'aria-label': 'Línea de corte', 'aria-valuemin': '15', 'aria-valuemax': '85' }, h('span', { class: 'scan-split-knob' }, '↔'));
+      const tagL = h('span', { class: 'scan-split-tag left' }, 'Página 1');
+      const tagR = h('span', { class: 'scan-split-tag right' }, 'Página 2');
+      const shadeR = h('div', { class: 'scan-split-shade' });
+      const stage = h('div', { class: 'scan-split-stage' }, view, shadeR, lineEl, tagL, tagR);
+      const sync = () => {
+        lineEl.style.left = `${f * 100}%`;
+        shadeR.style.left = `${f * 100}%`;
+        tagL.style.left = `${(f / 2) * 100}%`;
+        tagR.style.left = `${((1 + f) / 2) * 100}%`;
+        lineEl.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+      };
+      sync();
+      const fromEvent = (e) => {
+        const r = stage.getBoundingClientRect();
+        f = clampF((e.clientX - r.left) / r.width);
+        sync();
+      };
+      stage.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        stage.setPointerCapture(e.pointerId);
+        fromEvent(e);
+        const move = (ev) => fromEvent(ev);
+        const up = () => {
+          stage.removeEventListener('pointermove', move);
+          stage.removeEventListener('pointerup', up);
+          stage.removeEventListener('pointercancel', up);
+        };
+        stage.addEventListener('pointermove', move);
+        stage.addEventListener('pointerup', up);
+        stage.addEventListener('pointercancel', up);
+      });
+      lineEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        f = clampF(f + (e.key === 'ArrowLeft' ? -0.005 : 0.005));
+        sync();
+      });
+
+      const apply = async () => {
+        const mk = (side) => ({ ...base, id: newId(), rotate: 0, kind: 'hoja', review: false, spine: null, half: { side, f, pre: base.rotate, orig: base } });
+        const L = mk('L');
+        const R = mk('R');
+        const ok = await runJob('Separando las páginas…', async (b) => {
+          const full = await readPhoto(base.file, 3200);
+          b.progress(0, 2, 'Página 1 de 2');
+          await bake(L, full);
+          b.progress(1, 2, 'Página 2 de 2');
+          await bake(R, full);
+          return true;
+        });
+        if (!ok) return showList();
+        const mine = (p) => p === page || p.half?.orig === base;
+        const at = pages.findIndex(mine);
+        pages = [...pages.slice(0, at).filter((p) => !mine(p)), L, R, ...pages.slice(at).filter((p) => !mine(p))];
+        showList();
+        toast('Listo: ahora son dos páginas, en orden.', 'ok');
+      };
+
+      shell.main.replaceChildren(
+        h(
+          'section',
+          { class: 'work scan-split' },
+          tip('mano', h('strong', {}, 'Arrastra la línea hasta el lomo del libro. '), 'Lo que queda a la izquierda será la página 1 y lo de la derecha, la página 2.'),
+          stage,
+          h('div', { class: 'toolbar' }, h('button', { class: 'btn btn-soft btn-sm', onClick: () => { f = clampF(guess); sync(); } }, icon('magia'), 'Buscar el lomo de nuevo')),
+        ),
+      );
+      shell.setActions(
+        h('button', { class: 'btn btn-ghost', onClick: showList }, 'Cancelar'),
+        page.half && h('button', { class: 'btn btn-soft', onClick: () => { unsplit(page); showList(); } }, icon('deshacer'), 'Volver a una sola hoja'),
+        h('button', { class: 'btn btn-primary btn-lg', onClick: apply }, icon('check'), 'Separar en dos páginas'),
+      );
+    }
+
+    /** Deshace la separación: las dos mitades vuelven a ser la hoja original. */
+    function unsplit(p) {
+      const base = p.half.orig;
+      const at = pages.findIndex((x) => x.half?.orig === base);
+      pages = [...pages.slice(0, at), base, ...pages.slice(at).filter((x) => x.half?.orig !== base)];
     }
 
     // ---------- Lista de hojas ----------
@@ -460,6 +623,13 @@ export default {
       });
       cm.addEventListener('input', () => (p.cm = Math.max(2, Math.min(60, Number(cm.value) || 10))));
       return h('div', { class: 'kind no-drag' }, sel, cmRow);
+    }
+
+    /** Casilla para agregar texto buscable al crear el PDF. */
+    function ocrOption() {
+      const box = h('input', { type: 'checkbox', checked: ocrWanted, class: 'scan-ocr-box' });
+      box.addEventListener('change', () => { ocrWanted = box.checked; ocrSave(ocrWanted); });
+      return h('div', { class: 'option-group scan-ocr' }, h('h3', {}, 'Texto'), h('label', { class: 'check-row' }, box, h('span', {}, 'Que se pueda buscar y copiar el texto')), h('p', { class: 'small' }, 'Tarda un poco más; necesita descargar el lector la primera vez.'));
     }
 
     const hasObjects = () => sheet !== 'foto' && pages.some((p) => realSize(p));
@@ -521,15 +691,20 @@ export default {
           h(
             'div',
             { class: `page-card sortable-item${p.rotate % 180 ? ' rotated-side' : ''}`, 'data-id': p.id },
-            h('button', { class: 'thumb-wrap no-drag scan-thumb-btn', title: 'Ajustar bordes', onClick: () => editExisting(p) }, h('div', { class: 'thumb', style: { transform: p.rotate ? `rotate(${p.rotate}deg)` : '' } }, h('img', { src: p.thumb, alt: `Hoja ${i + 1}`, draggable: 'false' }))),
-            h('p', { class: 'page-label' }, `Escaneo ${i + 1}`),
-            p.review && h('button', { class: 'scan-review no-drag', onClick: () => editExisting(p) }, icon('recortar'), 'Revisa los bordes'),
-            kindPicker(p),
+            h('button', { class: 'thumb-wrap no-drag scan-thumb-btn', title: p.half ? 'Ajustar el corte' : 'Ajustar bordes', onClick: () => editExisting(p) }, h('div', { class: 'thumb', style: { transform: p.rotate ? `rotate(${p.rotate}deg)` : '' } }, h('img', { src: p.thumb, alt: `Hoja ${i + 1}`, draggable: 'false' }))),
+            h('p', { class: 'page-label' }, `Escaneo ${i + 1}${p.half ? (p.half.side === 'L' ? ' · izquierda' : ' · derecha') : ''}`),
+            p.review && !p.half && h('button', { class: 'scan-review no-drag', onClick: () => editExisting(p) }, icon('recortar'), 'Revisa los bordes'),
+            p.half
+              ? h('div', { class: 'scan-splitbar no-drag' }, h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { unsplit(p); showList(); } }, icon('deshacer'), 'Juntar otra vez'))
+              : kindPicker(p),
+            !p.half && (p.kind || 'hoja') === 'hoja' && (p.spine
+              ? h('button', { class: 'scan-review scan-book no-drag', onClick: () => openSplit(p) }, icon('recortar'), '¿Es un libro abierto? Separar en dos')
+              : h('div', { class: 'scan-splitbar no-drag' }, h('button', { class: 'btn btn-ghost btn-sm', onClick: () => openSplit(p) }, 'Separar en dos'))),
             h(
               'div',
               { class: 'page-tools no-drag' },
-              h('button', { class: 'icon-btn', title: 'Ajustar bordes', 'aria-label': 'Ajustar bordes', onClick: () => editExisting(p) }, icon('recortar')),
-              h('button', { class: 'icon-btn', title: 'Girar', 'aria-label': 'Girar hoja', onClick: () => { p.rotate = (p.rotate + 90) % 360; showList(); } }, icon('girar')),
+              h('button', { class: 'icon-btn', title: p.half ? 'Ajustar el corte' : 'Ajustar bordes', 'aria-label': p.half ? 'Ajustar el corte' : 'Ajustar bordes', onClick: () => editExisting(p) }, icon('recortar')),
+              h('button', { class: 'icon-btn', title: 'Girar', 'aria-label': 'Girar hoja', onClick: () => { p.rotate = (p.rotate + 90) % 360; p.spine = null; showList(); } }, icon('girar')),
               h('button', { class: 'icon-btn danger', title: 'Quitar', 'aria-label': 'Quitar hoja', onClick: () => { pages = pages.filter((x) => x !== p); showList(); } }, icon('borrar')),
             ),
           ),
@@ -558,7 +733,7 @@ export default {
             refreshActions();
           },
           { className: 'compact' },
-        ))),
+        )), ocrOption()),
         camInput,
         galInput,
       );
@@ -695,13 +870,27 @@ export default {
     }
 
     async function build(sheets) {
+      const ocr = { on: ocrWanted && sheets.some((sh) => sh.full), failed: '', worker: null, pdfFont: null, cur: 0, n: sheets.length };
       const bytes = await runJob('Armando el PDF…', async (b) => {
         const out = await PDFLib.PDFDocument.create();
+        if (ocr.on) {
+          b.progress(0, sheets.length, 'Preparando el lector (la primera vez tarda un poco más)…');
+          try {
+            ocr.worker = await createOcrWorker((m) => {
+              if (m.status === 'recognizing text') b.progress(ocr.cur + m.progress, ocr.n, `Leyendo el texto: hoja ${ocr.cur + 1} de ${ocr.n}`);
+            });
+            ocr.pdfFont = await out.embedFont(PDFLib.StandardFonts.Helvetica);
+          } catch (e) {
+            console.error(e);
+            ocr.on = false;
+            ocr.failed = 'lector';
+          }
+        }
         const cache = new Map();
         const embed = async (p) => {
           if (!cache.has(p)) {
             const j = await rotatedJpg(p);
-            cache.set(p, { img: await out.embedJpg(j.bytes), w: j.w, h: j.h });
+            cache.set(p, { img: await out.embedJpg(j.bytes), w: j.w, h: j.h, bytes: j.bytes });
           }
           return cache.get(p);
         };
@@ -710,7 +899,7 @@ export default {
           const sh = sheets[i];
           if (sh.full) {
             // Hoja completa: ocupa la hoja (o su propio tamaño con "Igual a lo escaneado")
-            const { img, w, h: hh } = await embed(sh.full);
+            const { img, w, h: hh, bytes: jpg } = await embed(sh.full);
             let pw, ph;
             if (sheet === 'foto') {
               pw = (w * 72) / 200;
@@ -720,7 +909,19 @@ export default {
               if (w > hh) [pw, ph] = [ph, pw];
             }
             const k = Math.min(pw / w, ph / hh);
-            out.addPage([pw, ph]).drawImage(img, { x: (pw - w * k) / 2, y: (ph - hh * k) / 2, width: w * k, height: hh * k });
+            const pg = out.addPage([pw, ph]);
+            const dest = { x: (pw - w * k) / 2, y: (ph - hh * k) / 2, width: w * k, height: hh * k };
+            pg.drawImage(img, dest);
+            if (ocr.on) {
+              ocr.cur = i;
+              b.progress(i, sheets.length, `Leyendo el texto: hoja ${i + 1} de ${sheets.length}`);
+              try {
+                await addTextLayer(ocr, pg, dest, w, hh, jpg);
+              } catch (e) {
+                console.error(e);
+                ocr.failed ||= 'hoja';
+              }
+            }
           } else if (sh.own) {
             // "Igual a lo escaneado": cada objeto en una página de su tamaño real
             const o = sh.objs[0];
@@ -739,14 +940,27 @@ export default {
         }
         out.setProducer('PDF Fácil');
         out.setCreator('PDF Fácil');
-        return out.save();
+        b.progress(sheets.length, sheets.length, 'Guardando…');
+        const saved = await out.save();
+        ocr.worker?.terminate();
+        return saved;
       });
       if (!bytes) return;
+      const wanted = ocrWanted && sheets.some((sh) => sh.full);
+      if (wanted && ocr.failed) toast(ocr.failed === 'lector' ? 'No pude descargar el lector de letras. El PDF salió igual, sin texto buscable.' : 'Alguna hoja no se pudo leer. El PDF salió igual.', 'error');
       shell.setStep(3);
       finish({
         blob: pdfBlob(bytes),
         name: `Escaneo ${new Date().toLocaleDateString('es-CL').replaceAll('/', '-')}.pdf`,
-        extra: h('p', { class: 'small' }, '¿Quieres poder buscar y copiar el texto? Toca "Seguir con este PDF" y elige "Texto buscable".'),
+        extra: h(
+          'p',
+          { class: wanted && ocr.failed ? 'small scan-ocr-warn' : 'small' },
+          wanted && !ocr.failed
+            ? 'Ya se puede buscar y copiar el texto (prueba Ctrl+F). Puede tener errores si la foto salió borrosa.'
+            : wanted
+              ? (ocr.failed === 'lector' ? 'No se pudo descargar el lector de letras (la primera vez necesita internet), así que el PDF quedó sin texto buscable. Cuando tengas internet, toca "Seguir con este PDF" y elige "Texto buscable".' : 'Alguna hoja no se pudo leer, así que no tiene texto buscable.')
+              : '¿Quieres poder buscar y copiar el texto? Toca "Seguir con este PDF" y elige "Texto buscable", o marca la casilla antes de crear el PDF.',
+        ),
         onMore: () => (hasObjects() ? showLayout() : showList()),
         onMenu: ctx.goMenu,
       });

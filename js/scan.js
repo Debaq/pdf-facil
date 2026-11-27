@@ -640,3 +640,59 @@ export function processPage(photo, { quad, extra, mode, adj, rotate = 0, clean =
   if (clean && mode !== 'original') cleanEdges(flat);
   return rotateCanvas(enhance(flat, mode, adj), rotate);
 }
+
+/**
+ * Busca el lomo de un libro abierto en una hoja ya enderezada: la franja vertical entre el 40% y el 60%
+ * del ancho que es más oscura (sombra) y/o tiene menos trazos de texto. Devuelve { x (0..1), strength (0..1) }.
+ */
+export function detectSpine(canvas) {
+  const W = 420;
+  const H = Math.max(2, Math.round((canvas.height * W) / canvas.width));
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  c.getContext('2d').drawImage(canvas, 0, 0, W, H);
+  const d = c.getContext('2d').getImageData(0, 0, W, H).data;
+  const lum = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) lum[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  const y0 = Math.floor(H * 0.06), y1 = Math.ceil(H * 0.94);
+  const m = new Float32Array(W), g = new Float32Array(W);
+  for (let x = 0; x < W; x++) {
+    let s = 0, e = 0;
+    for (let y = y0; y < y1; y++) {
+      s += lum[y * W + x];
+      if (y > y0) e += Math.abs(lum[y * W + x] - lum[(y - 1) * W + x]);
+    }
+    m[x] = s / (y1 - y0);
+    g[x] = e / (y1 - y0);
+  }
+  const win = Math.max(2, Math.round(W * 0.012));
+  const smooth = (a) => a.map((_, x) => {
+    let s = 0, n = 0;
+    for (let k = -win; k <= win; k++) {
+      const j = x + k;
+      if (j >= 0 && j < W) { s += a[j]; n++; }
+    }
+    return s / n;
+  });
+  const ms = smooth(m), gs = smooth(g);
+  const avg = (a, lo, hi) => {
+    let s = 0;
+    for (let x = lo; x < hi; x++) s += a[x];
+    return s / Math.max(1, hi - lo);
+  };
+  const mAll = avg(ms, Math.round(W * 0.05), Math.round(W * 0.95)) || 1;
+  const gAll = avg(gs, Math.round(W * 0.05), Math.round(W * 0.95)) || 1;
+  let best = Math.round(W / 2), bc = Infinity;
+  for (let x = Math.round(W * 0.4); x <= Math.round(W * 0.6); x++) {
+    const cost = ms[x] / mAll + 0.6 * (gs[x] / gAll);
+    if (cost < bc) { bc = cost; best = x; }
+  }
+  // Vecindad (a cada lado, un poco más allá del lomo) para medir cuánto destaca
+  const a = Math.round(W * 0.06), b = Math.round(W * 0.2);
+  const nm = (avg(ms, best - b, best - a) + avg(ms, best + a, best + b)) / 2 || 1;
+  const ng = (avg(gs, best - b, best - a) + avg(gs, best + a, best + b)) / 2 || 1;
+  const dark = Math.max(0, 1 - ms[best] / nm);
+  const empty = Math.max(0, 1 - gs[best] / ng);
+  return { x: best / W, strength: Math.min(1, dark * 4 + Math.max(0, empty - 0.35)), dark, empty };
+}
