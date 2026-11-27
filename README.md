@@ -33,6 +33,9 @@ El menú está en 4 grupos:
 | Escanear | Foto de una hoja (en el celular abre la cámara; en el PC usa la webcam en vivo, con contorno cuando ve la hoja): detecta la hoja sola, 4 esquinas con lupa para ajustar, la endereza y la limpia (documento B/N, gris, color u original, con brillo y contraste) con vista previa en vivo. Hojas dobladas o curvas: doble clic sobre un borde agrega un punto que sigue el borde real. Varias hojas, ordenables, y PDF en A4/Carta |
 | Rellenar formulario | Recuadros celestes sobre los campos reales del PDF (texto, casillas, opciones, listas). Opción "que no se pueda cambiar después". Si el PDF no tiene campos, ofrece abrirlo en "Escribir en el PDF" |
 | Tapar datos | Recuadros negros arrastrando sobre la hoja, o "buscar y tapar" un dato en todas las páginas. Lo tapado se borra de verdad: esas páginas quedan como imagen y se quitan los datos ocultos del archivo |
+| Partir para enviar | Divide un PDF pesado en partes que no superen un tamaño (5, 10, 20, 25 MB u otro), con páginas seguidas. Muestra la lista de partes antes de descargar y entrega un .zip. Avisa si una sola página ya pesa más que el máximo |
+| Quitar datos ocultos | Muestra y quita título, autor, programa, fechas, metadatos XMP, archivos adjuntos, JavaScript y (si se marca) comentarios. Después comprueba que de verdad no quedan |
+| Reparar PDF | Para PDF que no abren: qpdf reconstruye el archivo; si no alcanza, pdf.js recupera las páginas como imagen (el texto deja de ser texto) |
 
 **Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
 menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese

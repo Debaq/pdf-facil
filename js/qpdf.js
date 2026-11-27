@@ -30,6 +30,7 @@ async function run(args, input) {
     code = q.callMain(args);
   } catch (e) {
     code = typeof e?.status === 'number' ? e.status : 2;
+    if (typeof e?.status !== 'number') log.push(String(e?.message || e));
   }
   let out = null;
   try {
@@ -59,4 +60,14 @@ export async function encrypt(bytes, password) {
 export async function rewrite(bytes) {
   const r = await run(['--object-streams=generate', '/in.pdf', '/out.pdf'], bytes);
   return r.out && r.code !== 2 ? r.out : bytes;
+}
+
+/**
+ * Intenta reparar un PDF dañado: qpdf reconstruye el índice interno y reescribe el archivo.
+ * Devuelve { bytes, warnings, log }, o { bytes: null, log } si no pudo.
+ */
+export async function repair(bytes) {
+  const r = await run(['--object-streams=generate', '/in.pdf', '/out.pdf'], bytes);
+  if (r.out && r.out.length > 0 && r.code !== 2) return { bytes: r.out, warnings: r.code === 3 || /WARNING/i.test(r.log), log: r.log };
+  return { bytes: null, warnings: true, code: r.code, log: r.log, encrypted: /password/i.test(r.log) };
 }
