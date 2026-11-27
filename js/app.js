@@ -19,6 +19,7 @@ import formulario from './tools/formulario.js';
 import tapar from './tools/tapar.js';
 import escanear from './tools/escanear.js';
 import nup from './tools/nup.js';
+import comparar from './tools/comparar.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -28,7 +29,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 let appVersion = ''; // la informa el service worker; se muestra al pie del menú
@@ -90,6 +91,33 @@ if ('launchQueue' in window) {
     location.hash = '#/menu';
     route();
   });
+}
+
+// ---- Compartir hacia PDF Fácil (Web Share Target) ----
+// Desde el celular: Compartir → "PDF Fácil". El service worker (sw.js) guarda los archivos recibidos
+// y vuelve a abrir la app con ?compartido=1; aquí se recuperan, se borran del almacenamiento y se usan como pendingFiles.
+if (new URLSearchParams(location.search).get('compartido') === '1') {
+  history.replaceState(null, '', `${location.pathname}${location.hash || '#/menu'}`); // saca la marca de la dirección
+  (async () => {
+    try {
+      const cache = await caches.open('compartido-pdffacil');
+      const reqs = (await cache.keys()).sort((a, b) => a.url.localeCompare(b.url, undefined, { numeric: true }));
+      const files = [];
+      for (const r of reqs) {
+        const res = await cache.match(r);
+        const name = decodeURIComponent(res.headers.get('x-nombre') || 'archivo.pdf');
+        files.push(new File([await res.blob()], name, { type: res.headers.get('content-type') || '' }));
+        await cache.delete(r);
+      }
+      if (!files.length) return;
+      pendingFiles = files;
+      pendingIsResult = false;
+      if (location.hash !== '#/menu') location.hash = '#/menu';
+      else render();
+    } catch (e) {
+      console.warn('No se pudieron recuperar los archivos compartidos', e);
+    }
+  })();
 }
 
 // "Seguir con este PDF en otra herramienta" (desde la pantalla de ¡Listo!)
