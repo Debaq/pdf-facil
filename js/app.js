@@ -1,0 +1,200 @@
+// Arranque: portada (probar / instalar), menú y navegación entre herramientas.
+import { h, icon, toast } from './util.js';
+import { toolShell, modal, bindDrop } from './ui.js';
+import { isImageFile } from './pdf.js';
+import juntar from './tools/juntar.js';
+import ordenar from './tools/ordenar.js';
+import sacar from './tools/sacar.js';
+import fotos from './tools/fotos.js';
+import pdfafoto from './tools/pdfafoto.js';
+import achicar from './tools/achicar.js';
+import firmar from './tools/firmar.js';
+import escribir from './tools/escribir.js';
+import numerar from './tools/numerar.js';
+import marca from './tools/marca.js';
+import ocr from './tools/ocr.js';
+import recortar from './tools/recortar.js';
+import clave from './tools/clave.js';
+
+// El menú se muestra en grupos para que no sea una lista larga.
+const GROUPS = [
+  { title: 'Armar', tools: [juntar, ordenar, sacar] },
+  { title: 'Firmar y escribir', tools: [firmar, escribir, numerar, marca] },
+  { title: 'Convertir', tools: [fotos, pdfafoto, ocr] },
+  { title: 'Ajustar', tools: [achicar, recortar, clave] },
+];
+const TOOLS = GROUPS.flatMap((g) => g.tools);
+const app = document.getElementById('app');
+
+// ---------- Instalación ----------
+let installPrompt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  document.body.classList.add('can-install');
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  document.body.classList.remove('can-install');
+  toast('¡Listo! PDF Fácil quedó instalado. Lo encuentras en tus aplicaciones.', 'ok');
+});
+
+function installHelp() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const firefox = /Firefox\//.test(ua);
+  const safariMac = /Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua) && !ios;
+  let steps;
+  if (ios) steps = ['Toca el botón Compartir (el cuadrado con una flecha hacia arriba).', 'Elige "Agregar a inicio".', 'Toca "Agregar". Aparecerá el ícono en tu pantalla.'];
+  else if (android) steps = ['Toca el menú ⋮ (arriba a la derecha).', 'Elige "Instalar aplicación" o "Agregar a pantalla de inicio".'];
+  else if (firefox) steps = ['Firefox no permite instalar aplicaciones web.', 'Abre esta misma página en Chrome o Edge para instalarla.', 'O usa "Probar ahora": funciona igual, solo que dentro del navegador.'];
+  else if (safariMac) steps = ['En el menú de arriba, elige Archivo.', 'Haz clic en "Agregar al Dock".'];
+  else steps = ['Busca el ícono de instalar en la barra de direcciones (una pantallita con una flecha), a la derecha.', 'Si no está: abre el menú ⋮ → "Transmitir, guardar y compartir" → "Instalar página como aplicación".', 'Si ya la instalaste, búscala como "PDF Fácil" en tus aplicaciones.'];
+  const m = modal(
+    h(
+      'div',
+      { class: 'result' },
+      h('div', { class: 'result-icon brand' }, icon('instalar')),
+      h('h2', {}, 'Cómo instalar'),
+      h('ol', { class: 'install-steps' }, steps.map((s) => h('li', {}, s))),
+      h('button', { class: 'btn btn-primary btn-lg', onClick: () => m.close() }, 'Entendido'),
+    ),
+  );
+}
+
+async function install() {
+  if (!installPrompt) return installHelp();
+  installPrompt.prompt();
+  const { outcome } = await installPrompt.userChoice;
+  installPrompt = null;
+  document.body.classList.remove('can-install');
+  if (outcome !== 'accepted') toast('No pasa nada: puedes seguir usándolo aquí mismo.');
+}
+
+// ---------- Archivos abiertos desde el sistema ("Abrir con PDF Fácil") o soltados en el menú ----------
+let pendingFiles = null;
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer(async (params) => {
+    if (!params.files?.length) return;
+    pendingFiles = await Promise.all(params.files.map((fh) => fh.getFile()));
+    location.hash = '#/menu';
+    route();
+  });
+}
+
+function takeFiles(tool) {
+  if (!pendingFiles) return undefined;
+  const files = pendingFiles.filter((f) => (tool.accepts === 'image' ? isImageFile(f) : /\.pdf$/i.test(f.name) || f.type === 'application/pdf'));
+  pendingFiles = null;
+  return files;
+}
+
+// ---------- Pantallas ----------
+function landing() {
+  document.title = 'PDF Fácil';
+  const perks = [
+    ['candado', 'Privado', 'Tus archivos no se suben a ningún lado. Todo pasa en tu equipo.'],
+    ['wifi', 'Sin internet', 'Una vez instalado, funciona aunque no tengas conexión.'],
+    ['regalo', 'Gratis y sin publicidad', 'Sin cuentas, sin límites, sin letra chica.'],
+  ];
+  return h(
+    'div',
+    { class: 'landing' },
+    h(
+      'div',
+      { class: 'landing-hero' },
+      h('img', { class: 'landing-logo', src: 'icons/icon.svg', alt: '', width: 112, height: 112 }),
+      h('h1', {}, 'PDF Fácil'),
+      h('p', { class: 'landing-sub' }, 'Junta, firma, ordena y arregla tus PDF', h('br'), 'sin complicarte.'),
+      h(
+        'div',
+        { class: 'landing-actions' },
+        h('a', { class: 'big-choice try', href: '#/menu' }, icon('probar'), h('span', {}, h('strong', {}, 'Probar ahora'), h('small', {}, 'Úsalo aquí, en el navegador'))),
+        h('button', { class: 'big-choice install', onClick: install }, icon('instalar'), h('span', {}, h('strong', {}, 'Instalar'), h('small', {}, 'Queda como una aplicación en tu equipo'))),
+      ),
+    ),
+    h('ul', { class: 'perks' }, perks.map(([ic, t, d]) => h('li', {}, icon(ic), h('div', {}, h('strong', {}, t), h('p', {}, d))))),
+    h('div', { class: 'landing-preview' }, h('p', { class: 'muted' }, 'Lo que puedes hacer:'), h('div', { class: 'mini-tools' }, TOOLS.map((t) => h('span', { class: 'mini-tool', style: { '--tool': t.color } }, icon(t.icon), t.title)))),
+  );
+}
+
+function menu() {
+  document.title = 'PDF Fácil';
+  const banner = pendingFiles?.length
+    ? h('div', { class: 'pending' }, icon('descargar'), h('p', {}, 'Abriste ', h('strong', {}, pendingFiles.length === 1 ? pendingFiles[0].name : `${pendingFiles.length} archivos`), '. ¿Qué quieres hacer con ', pendingFiles.length === 1 ? 'él' : 'ellos', '?'))
+    : null;
+  const grid = GROUPS.map((g) =>
+    h(
+      'section',
+      { class: 'tool-group' },
+      h('h2', { class: 'group-title' }, g.title),
+      h(
+        'div',
+        { class: 'tool-grid' },
+        g.tools.map((t) =>
+          h('a', { class: 'tool-card', href: `#/${t.id}`, style: { '--tool': t.color } }, h('span', { class: 'tool-card-icon' }, icon(t.icon)), h('span', { class: 'tool-card-text' }, h('strong', {}, t.title), h('small', {}, t.desc))),
+        ),
+      ),
+    ),
+  );
+  const root = h(
+    'div',
+    { class: 'menu' },
+    h(
+      'header',
+      { class: 'menu-head' },
+      h('a', { class: 'brand', href: isStandalone() ? '#/menu' : '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 36, height: 36 }), 'PDF Fácil'),
+      !isStandalone() && h('button', { class: 'btn btn-soft install-btn', onClick: install }, icon('instalar'), 'Instalar'),
+    ),
+    h('h1', { class: 'menu-title' }, '¿Qué quieres hacer?'),
+    banner,
+    grid,
+    h('p', { class: 'menu-foot muted small' }, icon('candado', 'inline'), ' Tus archivos nunca salen de tu equipo.'),
+  );
+  // Si sueltan archivos en el menú, se guardan y se pide elegir herramienta.
+  bindDrop(root, (fl) => {
+    pendingFiles = [...fl];
+    render();
+  });
+  return root;
+}
+
+function toolScreen(tool) {
+  document.title = `${tool.title} · PDF Fácil`;
+  const shell = toolShell(tool, { onBack: goMenu });
+  tool.render(shell, { initialFiles: takeFiles(tool), goMenu });
+  return shell.root;
+}
+
+function goMenu() {
+  location.hash = '#/menu';
+}
+
+function render() {
+  const path = location.hash.replace(/^#\/?/, '');
+  let view;
+  const tool = TOOLS.find((t) => t.id === path);
+  // Las ventanas (trabajando, ¡listo!) se agregan al body: toman el color de la herramienta.
+  document.body.style.setProperty('--tool', tool ? tool.color : 'var(--brand)');
+  if (tool) view = toolScreen(tool);
+  else if (path === 'menu' || isStandalone()) view = menu();
+  else view = landing();
+  app.replaceChildren(view);
+  window.scrollTo(0, 0);
+}
+const route = render;
+
+window.addEventListener('hashchange', render);
+// Evita que el navegador abra un archivo soltado fuera de una zona válida.
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+render();
+
+// ---------- Funcionar sin internet ----------
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW no registrado', e));
+}

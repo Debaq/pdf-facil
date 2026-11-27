@@ -1,0 +1,23 @@
+{
+  "name": "PDF Fácil",
+  "short_name": "PDF Fácil",
+  "description": "Junta, ordena, separa, convierte y achica PDF sin complicarte. Tus archivos no salen de tu equipo.",
+  "lang": "es",
+  "id": "./",
+  "start_url": "./#/menu",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fbf6f1",
+  "theme_color": "#e5533d",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "file_handlers": [
+    { "action": "./", "accept": { "application/pdf": [".pdf"] } }
+  ],
+  "launch_handler": { "client_mode": "focus-existing" }
+}
