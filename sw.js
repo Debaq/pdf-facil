@@ -31,8 +31,36 @@ self.addEventListener('message', (event) => {
   if (event.data === 'version') event.source?.postMessage({ version: VERSION });
 });
 
+// Compartir hacia la app (Web Share Target): el POST de "Compartir → PDF Fácil" trae los archivos.
+// Se guardan aparte (esta caché no la borra la limpieza de versiones) y se vuelve a la app con una marca;
+// la página los recupera y los borra (ver js/app.js).
+const SHARE_CACHE = 'compartido-pdffacil';
+async function recibirCompartidos(req) {
+  const volver = Response.redirect(new URL('./?compartido=1#/menu', self.registration.scope).href, 303);
+  try {
+    const form = await req.formData();
+    const files = form.getAll('archivos').filter((f) => typeof f !== 'string');
+    await caches.delete(SHARE_CACHE);
+    const cache = await caches.open(SHARE_CACHE);
+    let i = 0;
+    for (const f of files) {
+      await cache.put(
+        new URL(`compartido/${i++}`, self.registration.scope).href,
+        new Response(f, { headers: { 'content-type': f.type || 'application/octet-stream', 'x-nombre': encodeURIComponent(f.name || 'archivo') } }),
+      );
+    }
+  } catch (e) {
+    console.warn('No se pudo recibir lo compartido', e);
+  }
+  return volver;
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method === 'POST' && new URL(req.url).pathname === new URL('compartir', self.registration.scope).pathname) {
+    event.respondWith(recibirCompartidos(req));
+    return;
+  }
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
 
   if (req.mode === 'navigate') {

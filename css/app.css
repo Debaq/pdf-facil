@@ -564,6 +564,51 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
 .paper-obj.moving { cursor: grabbing; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .paper-obj img { position: absolute; left: 50%; top: 50%; display: block; pointer-events: none; user-select: none; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
 
+/* Comparar */
+.cmp-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 18px; }
+.cmp-slot { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cmp-slot-title { font-size: 1.15rem; font-weight: 800; }
+.cmp-slot.a .cmp-slot-title { color: var(--danger); }
+.cmp-slot.b .cmp-slot-title { color: var(--ok); }
+.cmp-slot .dropzone { min-height: 340px; padding: 28px 16px; flex: 1; }
+.cmp-slot .dropzone-title { font-size: 1.25rem; }
+.cmp-file { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 340px; padding: 24px 16px; text-align: center; background: var(--card); border-radius: 28px; border: 3px solid color-mix(in srgb, var(--tool) 45%, white); box-shadow: var(--shadow); }
+.cmp-file-icon { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: color-mix(in srgb, var(--tool) 12%, white); color: var(--tool); }
+.cmp-file-icon .ico { width: 42px; height: 42px; }
+.cmp-file-name { max-width: 100%; font-size: 1.2rem; overflow-wrap: anywhere; }
+.cmp-summary { display: flex; align-items: center; gap: 16px; padding: 16px 20px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border-left: 8px solid var(--tool); flex-wrap: wrap; }
+.cmp-summary.same { border-left-color: var(--ok); }
+.cmp-summary > .ico { width: 40px; height: 40px; color: var(--tool); flex: none; }
+.cmp-summary.same > .ico { color: var(--ok); }
+.cmp-summary-body { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cmp-summary-text { font-size: clamp(1.15rem, 2.4vw, 1.5rem); }
+.cmp-summary-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.cmp-legend { display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.9rem; font-weight: 700; }
+.cmp-chip { padding: 2px 12px; border-radius: 999px; }
+.cmp-chip.del { background: #fde0e0; color: #a82424; }
+.cmp-chip.ins { background: #d9f4e6; color: #0b7a47; }
+.cmp-chip.diff { background: #fff0cf; color: #8a5a00; }
+.cmp-pager { display: flex; justify-content: center; gap: 10px; margin: 14px 0 10px; }
+.cmp-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.cmp-pane { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.cmp-pane-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 0 4px; }
+.cmp-pane.a .cmp-pane-head strong { color: var(--danger); }
+.cmp-pane.b .cmp-pane-head strong { color: var(--ok); }
+.cmp-pane-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-pane-page { margin-left: auto; font-weight: 700; color: var(--muted); font-size: 0.92rem; }
+.cmp-pane-body { display: flex; justify-content: center; padding: 8px; background: color-mix(in srgb, var(--tool) 5%, #eee); border-radius: 14px; min-height: 200px; }
+.cmp-stage { align-self: flex-start; }
+.cmp-missing { align-self: center; color: var(--muted); font-weight: 600; text-align: center; padding: 40px 16px; }
+.cmp-mark { position: absolute; border-radius: 3px; pointer-events: none; }
+.cmp-mark.del { background: rgba(214, 59, 59, 0.28); outline: 1.5px solid rgba(214, 59, 59, 0.85); }
+.cmp-mark.ins { background: rgba(19, 160, 95, 0.28); outline: 1.5px solid rgba(19, 160, 95, 0.85); }
+.cmp-mark.diff { background: rgba(245, 158, 11, 0.22); outline: 2px dashed rgba(217, 119, 6, 0.9); }
+.cmp-mark.current { outline-width: 3px; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.7); animation: pulse 1.4s infinite; }
+@media (max-width: 760px) {
+  .cmp-setup, .cmp-panes { grid-template-columns: 1fr; }
+  .cmp-slot .dropzone, .cmp-file { min-height: 220px; }
+}
+
 /* Cámara en vivo */
 .modal-cam { width: min(900px, 100%); padding: 16px; }
 .cam { display: flex; flex-direction: column; gap: 10px; }
@@ -642,6 +687,11 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
   .big-choice { padding: 16px 20px; gap: 14px; }
   .big-choice .ico { width: 34px; height: 34px; }
   .big-choice strong { font-size: 1.2rem; }
+
+  /* Comparar */
+  .cmp-slot .dropzone, .cmp-file { min-height: min(44vh, 340px); }
+  .cmp-summary { padding: 12px 16px; }
+  .cmp-pager { margin: 10px 0 8px; }
 
   /* Zona para soltar */
   .dropzone { min-height: min(52vh, 440px); padding: 28px 20px; gap: 8px; }
