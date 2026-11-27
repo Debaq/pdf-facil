@@ -1016,6 +1016,23 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
 .cam .result-actions { margin-top: 0; }
 .cam-shoot { min-width: 180px; }
 .modal-cam.flash .cam-view::after { content: ''; position: absolute; inset: 0; background: #fff; animation: fade .3s reverse forwards; }
+/* Escáner en el celular: elegir cámara y cámara en vivo a pantalla completa */
+.scan-cam-pick { width: min(460px, 100%); display: flex; flex-direction: column; gap: 6px; }
+.scan-cam-q { margin: 0; font-weight: 700; color: var(--muted); text-align: center; }
+.scan-cam-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.scan-cam-modes .choice-opt { padding: 8px 10px; gap: 8px; min-width: 0; }
+.scan-cam-modes .choice-dot { width: 20px; height: 20px; }
+.scan-cam-modes small { font-size: 0.8rem; line-height: 1.2; }
+.modal-back:has(> .cam-full) { padding: 0; }
+.modal.cam-full { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; }
+.cam-full .cam { gap: 6px; }
+.cam-full .cam-video { min-width: 0; max-height: calc(100dvh - 230px); }
+.cam-full .cam-status { margin: 0; font-size: 0.95rem; }
+.cam-full .cam-thumb { height: 44px; }
+.cam-full .cam-count { font-size: 1.05rem; }
+.cam-full .result-actions { gap: 8px; }
+.cam-full .result-actions .btn { min-height: 44px; padding-inline: 14px; }
+.cam-full .cam-shoot, .cam-full .cam-done { min-width: 0; flex: 1 1 40%; }
 
 /* Contraseña / OCR */
 .pass-field { display: flex; align-items: center; gap: 8px; }

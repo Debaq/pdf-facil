@@ -54,9 +54,17 @@ const MODES = [
   { value: 'original', label: 'Sin cambios', desc: 'Solo enderezada' },
 ];
 const touch = matchMedia('(pointer: coarse)').matches;
-// En el celular se usa la cámara del teléfono (mejor foto); en el PC, la webcam en vivo.
+// En el PC, la webcam en vivo. En el celular se elige: cámara en vivo dentro de la app (contorno y disparo
+// automático, sin pasos entre fotos) o la cámara del teléfono (foto más nítida). Se recuerda la elección.
 const webcam = !touch && hasCamera();
 const canShoot = touch || webcam;
+const liveOnPhone = touch && hasCamera();
+const CAM_KEY = 'pdffacil.escanear.camara';
+const CAM_MODES = [
+  { value: 'vivo', label: 'Automática', desc: 'Ve la hoja y saca la foto sola' },
+  { value: 'telefono', label: 'Del teléfono', desc: 'Más nítida, una por una' },
+];
+const camMode = () => (liveOnPhone && localStorage.getItem(CAM_KEY) !== 'telefono' ? 'vivo' : 'telefono');
 // Texto buscable (OCR) al crear el PDF: se recuerda la elección.
 const OCR_KEY = 'pdffacil.escanear.ocr';
 const ocrSaved = () => { try { return localStorage.getItem(OCR_KEY) === '1'; } catch { return false; } };
@@ -139,8 +147,8 @@ export default {
     /** Escanear seguidas: en el PC la cámara queda abierta; en el celular se vuelve a abrir con un toque. */
     const takePhoto = async () => {
       cont = true;
-      if (touch) return camInput.click();
-      if (!webcam) return galInput.click();
+      if (touch && camMode() === 'telefono') return camInput.click();
+      if (!touch && !webcam) return galInput.click();
       const f = await capturePhoto({ many: true });
       if (Array.isArray(f) && f.length) {
         await addMany(f, { silent: true });
@@ -150,7 +158,7 @@ export default {
     /** Una sola foto, con el editor de bordes antes de guardarla. */
     const takeOne = async () => {
       cont = false;
-      if (touch) return camInput.click();
+      if (touch && camMode() === 'telefono') return camInput.click();
       const f = await capturePhoto();
       if (f) editNew(f);
     };
@@ -974,6 +982,7 @@ export default {
         { class: 'dropzone scan-start' },
         h('div', { class: 'dropzone-icon' }, icon('escanear')),
         h('p', { class: 'dropzone-title' }, canShoot ? 'Saca una foto a la hoja' : 'Elige la foto de una hoja'),
+        liveOnPhone && h('div', { class: 'scan-cam-pick' }, h('p', { class: 'scan-cam-q' }, '¿Con qué cámara?'), choice(CAM_MODES, camMode(), (v) => localStorage.setItem(CAM_KEY, v), { className: 'compact scan-cam-modes' })),
         h('div', { class: 'scan-start-actions' },
           canShoot && h('button', { class: 'btn btn-primary btn-lg', onClick: takePhoto }, icon('camara'), 'Escanear varias seguidas'),
           canShoot && h('button', { class: 'btn btn-soft btn-lg', onClick: takeOne }, icon('recortar'), 'Una sola, con ajustes'),

@@ -5,6 +5,8 @@ import { modal } from './ui.js';
 import { detectQuad, defaultQuad } from './scan.js';
 
 export const hasCamera = () => !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
+const touch = matchMedia('(pointer: coarse)').matches;
+const AUTO_KEY = 'pdffacil.camara.auto';
 
 function cameraError(e) {
   const n = e?.name;
@@ -13,6 +15,9 @@ function cameraError(e) {
   if (n === 'NotReadableError') return 'La cámara está ocupada por otro programa (¿una videollamada?). Ciérralo e intenta de nuevo.';
   return 'No se pudo abrir la cámara. Puedes elegir una foto.';
 }
+
+// Se pide la mayor resolución posible (4K); el navegador entrega la mejor que tenga la cámara.
+const SIZE = { width: { ideal: 3840 }, height: { ideal: 2160 } };
 
 const isDefault = (q) => JSON.stringify(q) === JSON.stringify(defaultQuad());
 
@@ -30,7 +35,11 @@ export function capturePhoto({ many = false } = {}) {
     let done = false;
     let timer = null;
     const burst = many;
-    let auto = false; // disparo automático cuando la hoja está quieta (solo en modo "varias hojas")
+    // Disparo automático cuando la hoja está quieta (solo en "varias hojas"). Se recuerda; en el celular parte encendido.
+    const savedAuto = localStorage.getItem(AUTO_KEY);
+    let auto = savedAuto === null ? touch : savedAuto === '1';
+    let imageCapture = null; // foto a resolución completa (Chrome en Android); si no, se usa el cuadro del video
+    let shooting = false;
     const shots = []; // File[]
     let thumbUrl = null;
     let still = { q: null, since: 0, armed: true, shotQ: null };
@@ -55,6 +64,7 @@ export function capturePhoto({ many = false } = {}) {
     const batch = h('div', { class: 'cam-batch', hidden: true }, thumb, counter);
     autoBox.addEventListener('change', () => {
       auto = autoBox.checked;
+      localStorage.setItem(AUTO_KEY, auto ? '1' : '0');
       still = { q: null, since: 0, armed: true, shotQ: null };
     });
     function refreshUi() {
@@ -76,7 +86,7 @@ export function capturePhoto({ many = false } = {}) {
         batch,
         h('div', { class: 'result-actions' }, cancelBtn, switchBtn, shootBtn, doneBtn),
       ),
-      { className: 'modal-cam', dismissable: false },
+      { className: `modal-cam${touch ? ' cam-full' : ''}`, dismissable: false },
     );
 
     const onKey = (e) => {
@@ -141,8 +151,8 @@ export function capturePhoto({ many = false } = {}) {
       shootBtn.disabled = true;
       try {
         const constraints = devices[i]?.deviceId
-          ? { video: { deviceId: { exact: devices[i].deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } } }
-          : { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
+          ? { video: { deviceId: { exact: devices[i].deviceId }, ...SIZE } }
+          : { video: { facingMode: { ideal: 'environment' }, ...SIZE } };
         stream = await navigator.mediaDevices.getUserMedia({ ...constraints, audio: false });
       } catch (e) {
         if (done) return;
@@ -152,6 +162,11 @@ export function capturePhoto({ many = false } = {}) {
       }
       if (done) return stop();
       current = i;
+      imageCapture = null;
+      try {
+        const track = stream.getVideoTracks()[0];
+        if (typeof ImageCapture === 'function' && track) imageCapture = new ImageCapture(track);
+      } catch { imageCapture = null; }
       video.srcObject = stream;
       await video.play().catch(() => {});
       // Ya con permiso, se puede saber cuántas cámaras hay.
@@ -166,17 +181,35 @@ export function capturePhoto({ many = false } = {}) {
       watch();
     }
 
-    async function shoot() {
-      if (!video.videoWidth) return;
+    /** Cuadro actual del video como JPEG. */
+    function frameBlob() {
       const c = document.createElement('canvas');
       c.width = video.videoWidth;
       c.height = video.videoHeight;
       c.getContext('2d').drawImage(video, 0, 0);
+      return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+    }
+
+    async function shoot() {
+      if (!video.videoWidth || shooting) return;
+      shooting = true;
+      shootBtn.disabled = true;
       m.el.classList.remove('flash');
       void m.el.offsetWidth;
       m.el.classList.add('flash');
-      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
-      const file = new File([blob], `camara-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      let blob = null;
+      // Foto a resolución completa del sensor cuando se puede (más nítida que el video).
+      if (imageCapture) {
+        try {
+          const b = await imageCapture.takePhoto();
+          if (b?.size) blob = b;
+        } catch { imageCapture = null; }
+      }
+      blob ??= await frameBlob();
+      shooting = false;
+      if (done) return;
+      shootBtn.disabled = false;
+      const file = new File([blob], `camara-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' });
       if (!burst) return finish(file);
       shots.push(file);
       if (thumbUrl) URL.revokeObjectURL(thumbUrl);
