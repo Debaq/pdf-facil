@@ -33,6 +33,8 @@ El menú está en 4 grupos:
 | Escanear | Foto de una hoja (en el celular abre la cámara; en el PC usa la webcam en vivo, con contorno cuando ve la hoja): detecta la hoja sola, 4 esquinas con lupa para ajustar, la endereza y la limpia (documento B/N, gris, color u original, con brillo y contraste) con vista previa en vivo. Hojas dobladas o curvas: doble clic sobre un borde agrega un punto que sigue el borde real. Varias hojas, ordenables, y PDF en A4/Carta |
 | Rellenar formulario | Recuadros celestes sobre los campos reales del PDF (texto, casillas, opciones, listas). Opción "que no se pueda cambiar después". Si el PDF no tiene campos, ofrece abrirlo en "Escribir en el PDF" |
 | Tapar datos | Recuadros negros arrastrando sobre la hoja, o "buscar y tapar" un dato en todas las páginas. Lo tapado se borra de verdad: esas páginas quedan como imagen y se quitan los datos ocultos del archivo |
+| Limpiar escaneos | Detecta las hojas en blanco (ignora el ruido y las sombras del escáner) y las marca para quitarlas; tocar una página cambia si se quita. Mide la inclinación de cada página y endereza las torcidas (más de 0,4°) rehaciéndolas como imagen a 200 ppp; las demás páginas se copian tal cual |
+| Sacar las fotos | Encuentra las imágenes incrustadas en el PDF (ignora máscaras y las menores de 64 px). Los JPEG salen idénticos al original; las demás, como PNG. Se bajan una a una o todas en un .zip. Si no hay fotos, sugiere "PDF a fotos" |
 
 **Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
 menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese
