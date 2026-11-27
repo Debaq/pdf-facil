@@ -371,10 +371,7 @@ function menu() {
     h('div', { class: 'tool-grid' }, EXTRAS.map(card)),
   );
   extras.addEventListener('toggle', () => localStorage.setItem('pdffacil.extras', extras.open ? '1' : '0'));
-  const grid = [
-    ...GROUPS.map((g) => h('section', { class: 'tool-group' }, h('h2', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card)))),
-    extras,
-  ];
+  const groups = GROUPS.map((g) => h('section', { class: 'tool-group' }, h('h2', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card))));
   // Atajos
   const shortcuts = h(
     'section',
@@ -394,7 +391,8 @@ function menu() {
     ),
   );
   const recents = recentsSection();
-  const body = h('div', { class: 'menu-body' }, shortcuts, recents, grid);
+  // Orden: recientes, herramientas principales, atajos y al final "Más herramientas" (la portada no se recarga).
+  const body = h('div', { class: 'menu-body' }, recents, ...groups, shortcuts, extras);
   // Buscador
   const results = h('div', { class: 'search-results', hidden: true, 'aria-live': 'polite' });
   const input = h('input', { class: 'input search-input', type: 'search', placeholder: 'Ej: unir, firmar, achicar…', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': '¿Qué quieres hacer?' });
