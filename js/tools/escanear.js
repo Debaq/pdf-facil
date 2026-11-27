@@ -2,7 +2,7 @@
 import { h, icon, newId, plural, toast, nextFrame, UserError } from '../util.js';
 import { pdfBlob, canvasToBlob, isImageFile } from '../pdf.js';
 import { runJob, finish, makeSortable, tip, choice, showError, bindDrop } from '../ui.js';
-import { loadPhoto, detectQuad, defaultQuad, processPage, rotateCanvas } from '../scan.js';
+import { loadPhoto, detectQuad, processPage, rotateCanvas, outline, SIDES, DEFAULT_ADJ } from '../scan.js';
 import { capturePhoto, hasCamera } from '../camara.js';
 
 const SHEETS = { a4: [595.28, 841.89], carta: [612, 792] };
@@ -37,6 +37,7 @@ export default {
     let pages = []; // { id, file, quad, mode, rotate, blob, thumb, w, h }
     let sheet = 'a4';
     let lastMode = 'documento';
+    let lastAdj = { ...DEFAULT_ADJ };
 
     // ---------- Entradas de fotos ----------
     const camInput = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
@@ -67,7 +68,7 @@ export default {
           b.progress(i, files.length, `Foto ${i + 1} de ${files.length}`);
           try {
             const photo = await readPhoto(files[i], 3000);
-            const page = { id: newId(), file: files[i], quad: detectQuad(photo), mode: lastMode, rotate: 0 };
+            const page = { id: newId(), file: files[i], quad: detectQuad(photo), mode: lastMode, adj: { ...lastAdj }, rotate: 0 };
             await bake(page, photo);
             pages.push(page);
           } catch (e) {
@@ -83,7 +84,7 @@ export default {
     /** Procesa a resolución final y guarda como JPEG (no se guardan imágenes gigantes en memoria). */
     async function bake(page, photo) {
       photo ??= await readPhoto(page.file, 3000);
-      const c = processPage(photo, page.quad, page.mode, 0, 2480);
+      const c = processPage(photo, { quad: page.quad, extra: page.extra, mode: page.mode, adj: page.adj }, 2480);
       page.blob = await canvasToBlob(c, 'image/jpeg', page.mode === 'documento' || page.mode === 'gris' ? 0.82 : 0.86);
       page.w = c.width;
       page.h = c.height;
@@ -107,7 +108,7 @@ export default {
         }
       });
       if (!photo) return;
-      openEditor({ id: newId(), file, quad: detectQuad(photo), mode: lastMode, rotate: 0 }, photo, true);
+      openEditor({ id: newId(), file, quad: detectQuad(photo), mode: lastMode, adj: { ...lastAdj }, rotate: 0 }, photo, true);
     }
 
     async function editExisting(page) {
@@ -118,10 +119,13 @@ export default {
     function openEditor(page, photo, isNew) {
       shell.setStep(2);
       const quad = page.quad.map((p) => [...p]);
+      const extra = Object.fromEntries(SIDES.map((sd) => [sd, (page.extra?.[sd] || []).map((p) => [...p])]));
+      const adj = { ...DEFAULT_ADJ, ...(page.adj || lastAdj) };
       let mode = page.mode;
       let rotate = page.rotate;
+      const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
-      // Foto con las 4 esquinas
+      // Foto con el contorno de la hoja
       const shown = h('canvas', { class: 'scan-photo' });
       shown.width = photo.width;
       shown.height = photo.height;
@@ -137,20 +141,37 @@ export default {
       const poly = document.createElementNS(NS, 'polygon');
       poly.setAttribute('class', 'scan-poly');
       svg.append(shade, poly);
-      const handles = quad.map((_, i) => h('span', { class: 'scan-handle', 'data-i': i, 'aria-label': 'Esquina' }));
+      const handleLayer = h('div', { class: 'scan-handles' });
       const loupe = h('canvas', { class: 'scan-loupe', width: 240, height: 240, hidden: true });
-      const box = h('div', { class: 'scan-box' }, shown, svg, ...handles, loupe);
-      const drawQuad = () => {
-        const pts = quad.map(([x, y]) => `${x},${y}`).join(' ');
-        poly.setAttribute('points', pts);
-        shade.setAttribute('d', `M0,0H1V1H0Z M${quad.map(([x, y]) => `${x},${y}`).join(' L')} Z`);
-        handles.forEach((el, i) => Object.assign(el.style, { left: `${quad[i][0] * 100}%`, top: `${quad[i][1] * 100}%` }));
+      const box = h('div', { class: 'scan-box' }, shown, svg, handleLayer, loupe);
+
+      const drawOutline = () => {
+        const pts = outline(quad, extra);
+        const str = pts.map((p) => `${p.x},${p.y}`).join(' ');
+        poly.setAttribute('points', str);
+        shade.setAttribute('d', `M0,0H1V1H0Z M${pts.map((p) => `${p.x},${p.y}`).join(' L')} Z`);
+        return pts;
       };
-      drawQuad();
+
+      // Puntos: 4 esquinas (fijas) + los que se agregan en los bordes
+      const pointRef = (ref) => (ref.kind === 'corner' ? quad[ref.i] : extra[ref.side][ref.i]);
+      function drawHandles() {
+        const pts = drawOutline();
+        handleLayer.replaceChildren(
+          ...pts.map((ref) => {
+            const el = h('span', {
+              class: `scan-handle${ref.kind === 'extra' ? ' extra' : ''}`,
+              title: ref.kind === 'extra' ? 'Doble clic para quitar este punto' : 'Esquina',
+              style: { left: `${ref.x * 100}%`, top: `${ref.y * 100}%` },
+            });
+            el.addEventListener('pointerdown', (e) => grab(e, el, ref));
+            return el;
+          }),
+        );
+      }
 
       const lg = loupe.getContext('2d');
-      const showLoupe = (i) => {
-        const [x, y] = quad[i];
+      const showLoupe = ([x, y]) => {
         const Z = 3;
         const rect = box.getBoundingClientRect();
         const px = (photo.width / rect.width) * (loupe.width / 2 / Z); // media ventana en px de la foto
@@ -171,58 +192,138 @@ export default {
         loupe.style.bottom = y < 0.5 ? '8px' : 'auto';
       };
 
-      handles.forEach((el, i) => {
-        el.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          el.setPointerCapture(e.pointerId);
-          el.classList.add('active');
-          const move = (ev) => {
-            const r = box.getBoundingClientRect();
-            quad[i] = [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))];
-            drawQuad();
-            showLoupe(i);
-          };
-          const up = () => {
-            el.removeEventListener('pointermove', move);
-            el.removeEventListener('pointerup', up);
-            el.removeEventListener('pointercancel', up);
-            el.classList.remove('active');
-            loupe.hidden = true;
-            updatePreview();
-          };
-          el.addEventListener('pointermove', move);
-          el.addEventListener('pointerup', up);
-          el.addEventListener('pointercancel', up);
-          showLoupe(i);
-        });
+      // Doble clic / doble toque (sirve igual con mouse y con el dedo)
+      let lastTap = { t: 0, x: 0, y: 0, key: null };
+      const isDouble = (e, key) => {
+        const now = performance.now();
+        const dbl = now - lastTap.t < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24 && lastTap.key === key;
+        lastTap = dbl ? { t: 0, x: 0, y: 0, key: null } : { t: now, x: e.clientX, y: e.clientY, key };
+        return dbl;
+      };
+
+      function grab(e, el, ref) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (ref.kind === 'extra' && isDouble(e, `${ref.side}${ref.i}`)) {
+          extra[ref.side].splice(ref.i, 1);
+          drawHandles();
+          updatePreview();
+          return;
+        }
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('active');
+        const p = pointRef(ref);
+        const move = (ev) => {
+          const r = box.getBoundingClientRect();
+          p[0] = clamp01((ev.clientX - r.left) / r.width);
+          p[1] = clamp01((ev.clientY - r.top) / r.height);
+          el.style.left = `${p[0] * 100}%`;
+          el.style.top = `${p[1] * 100}%`;
+          drawOutline();
+          showLoupe(p);
+        };
+        const up = () => {
+          el.removeEventListener('pointermove', move);
+          el.removeEventListener('pointerup', up);
+          el.removeEventListener('pointercancel', up);
+          el.classList.remove('active');
+          loupe.hidden = true;
+          drawHandles(); // el orden de los puntos puede cambiar
+          updatePreview();
+        };
+        el.addEventListener('pointermove', move);
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+        showLoupe(p);
+      }
+
+      // Doble clic sobre un borde: agrega un punto ahí
+      box.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.scan-handle')) return;
+        if (!isDouble(e, 'borde')) return;
+        const r = box.getBoundingClientRect();
+        const P = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+        const pts = outline(quad, extra);
+        let best = null;
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k], b = pts[(k + 1) % pts.length];
+          // distancia en píxeles de pantalla al tramo a→b
+          const ax = a.x * r.width, ay = a.y * r.height, bx = b.x * r.width, by = b.y * r.height;
+          const px = P[0] * r.width, py = P[1] * r.height;
+          const L2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
+          const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / L2));
+          const d = Math.hypot(px - (ax + t * (bx - ax)), py - (ay + t * (by - ay)));
+          if (!best || d < best.d) best = { d, side: a.next };
+        }
+        if (!best || best.d > 28) return toast('Haz doble clic justo sobre la línea del borde para agregar un punto.');
+        extra[best.side].push([clamp01(P[0]), clamp01(P[1])]);
+        drawHandles();
+        updatePreview();
       });
+      drawHandles();
 
       // Vista previa del resultado
       const preview = h('canvas', { class: 'scan-preview' });
       let prevTimer;
-      const updatePreview = () => {
+      const state = () => ({ quad, extra, mode, adj, rotate });
+      const updatePreview = (delay = 60) => {
         clearTimeout(prevTimer);
         prevTimer = setTimeout(() => {
-          const c = processPage(photo, quad, mode, rotate, 900);
+          const c = processPage(photo, state(), 900);
           preview.width = c.width;
           preview.height = c.height;
           preview.getContext('2d').drawImage(c, 0, 0);
-        }, 60);
+        }, delay);
       };
       updatePreview();
 
       const modes = choice(MODES, mode, (v) => { mode = v; updatePreview(); }, { className: 'compact scan-modes' });
 
+      // Brillo y contraste
+      const slider = (key, label, left, right) => {
+        const out = h('output', { class: 'slider-val' }, '');
+        const input = h('input', { type: 'range', min: '-50', max: '50', step: '1', value: String(adj[key]), 'aria-label': label });
+        const show = () => (out.textContent = adj[key] > 0 ? `+${adj[key]}` : String(adj[key]));
+        input.addEventListener('input', () => {
+          adj[key] = Number(input.value);
+          show();
+          updatePreview(120);
+        });
+        input.addEventListener('dblclick', () => {
+          adj[key] = 0;
+          input.value = '0';
+          show();
+          updatePreview();
+        });
+        show();
+        return { input, el: h('label', { class: 'slider' }, h('span', { class: 'slider-head' }, h('strong', {}, label), out), input, h('span', { class: 'slider-ends' }, h('small', {}, left), h('small', {}, right))) };
+      };
+      const sBr = slider('brillo', 'Brillo', 'Más oscuro', 'Más claro');
+      const sCt = slider('contraste', 'Contraste', 'Más suave', 'Más marcado');
+      const resetAdj = () => {
+        Object.assign(adj, DEFAULT_ADJ);
+        sBr.input.value = sCt.input.value = '0';
+        sBr.input.dispatchEvent(new Event('input'));
+        sCt.input.dispatchEvent(new Event('input'));
+      };
+
+      const resetEdges = (q) => {
+        quad.splice(0, 4, ...q);
+        for (const sd of SIDES) extra[sd] = [];
+        drawHandles();
+        updatePreview();
+      };
       const left = h(
         'div',
         { class: 'scan-left' },
-        tip('mano', 'Arrastra los puntos hasta las esquinas de la hoja.'),
+        tip('mano', 'Arrastra los puntos hasta las esquinas de la hoja. ', h('strong', {}, '¿Hoja doblada o curva?'), ' Haz doble clic sobre el borde para agregar un punto y llévalo hasta el borde real.'),
         box,
         h(
           'div',
           { class: 'toolbar' },
-          h('button', { class: 'btn btn-soft btn-sm', onClick: () => { quad.splice(0, 4, ...detectQuad(photo)); drawQuad(); updatePreview(); } }, icon('magia'), 'Detectar de nuevo'),
-          h('button', { class: 'btn btn-soft btn-sm', onClick: () => { quad.splice(0, 4, ...defaultQuad().map(([x, y]) => [x < 0.5 ? 0 : 1, y < 0.5 ? 0 : 1])); drawQuad(); updatePreview(); } }, 'Toda la foto'),
+          h('button', { class: 'btn btn-soft btn-sm', onClick: () => resetEdges(detectQuad(photo)) }, icon('magia'), 'Detectar de nuevo'),
+          h('button', { class: 'btn btn-soft btn-sm', onClick: () => resetEdges([[0, 0], [1, 0], [1, 1], [0, 1]]) }, 'Toda la foto'),
+          h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { for (const sd of SIDES) extra[sd] = []; drawHandles(); updatePreview(); } }, 'Quitar puntos extra'),
         ),
       );
       const right = h(
@@ -233,13 +334,15 @@ export default {
         h('button', { class: 'btn btn-soft btn-sm', onClick: () => { rotate = (rotate + 90) % 360; updatePreview(); } }, icon('girar'), 'Girar'),
         h('h3', {}, 'Cómo se ve'),
         modes,
+        h('div', { class: 'sliders' }, sBr.el, sCt.el, h('button', { class: 'btn btn-ghost btn-sm', onClick: resetAdj }, icon('deshacer'), 'Restablecer')),
       );
       shell.main.replaceChildren(h('section', { class: 'scan-editor' }, left, right));
 
       const done = async () => {
         const ok = await runJob('Enderezando y limpiando…', async () => {
-          Object.assign(page, { quad, mode, rotate });
+          Object.assign(page, { quad, extra, mode, rotate, adj: { ...adj } });
           lastMode = mode;
+          lastAdj = { ...adj };
           await bake(page);
           return true;
         });

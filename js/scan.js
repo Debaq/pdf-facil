@@ -161,15 +161,78 @@ function squareToQuad([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
   return { a: x1 - x0 + g * x1, b: x3 - x0 + h * x3, c: x0, d: y1 - y0 + g * y1, e: y3 - y0 + h * y3, f: y0, g, h };
 }
 
+/** Inversa: punto de la foto → (u, v) en el cuadrado unidad. */
+function quadToSquare(m) {
+  const { a, b, c, d, e, f, g, h } = m;
+  // Matriz [[a b c] [d e f] [g h 1]] → adjunta
+  const A = e - f * h, B = c * h - b, C = b * f - c * e;
+  const D = f * g - d, E = a - c * g, F = c * d - a * f;
+  const G = d * h - e * g, H = b * g - a * h, I = a * e - b * d;
+  return (x, y) => {
+    const w = G * x + H * y + I;
+    return [(A * x + B * y + C) / w, (D * x + E * y + F) / w];
+  };
+}
+
+export const SIDES = ['top', 'right', 'bottom', 'left'];
+export const emptyExtra = () => ({ top: [], right: [], bottom: [], left: [] });
+
+/** Posición a lo largo de su lado (0..1) de un punto extra. */
+function sideParam(inv, side, [x, y]) {
+  const [u, v] = inv(x, y);
+  const t = side === 'top' || side === 'bottom' ? u : v;
+  return Math.min(0.995, Math.max(0.005, t));
+}
+
+/**
+ * Contorno completo en orden (para dibujarlo): esquinas y puntos extra.
+ * Cada punto dice a qué lado pertenece el tramo que empieza en él.
+ */
+export function outline(quad, extra) {
+  const inv = quadToSquare(squareToQuad(quad));
+  const sorted = (side, desc) =>
+    (extra?.[side] || [])
+      .map((p, i) => ({ p, i, t: sideParam(inv, side, p) }))
+      .sort((a, b) => (desc ? b.t - a.t : a.t - b.t))
+      .map(({ p, i }) => ({ x: p[0], y: p[1], kind: 'extra', side, i, next: side }));
+  const c = (i, next) => ({ x: quad[i][0], y: quad[i][1], kind: 'corner', i, next });
+  return [c(0, 'top'), ...sorted('top'), c(1, 'right'), ...sorted('right'), c(2, 'bottom'), ...sorted('bottom', true), c(3, 'left'), ...sorted('left', true)];
+}
+
 /**
  * Endereza: lleva el cuadrilátero `quadN` (0..1) de la foto a un rectángulo.
+ * Con puntos extra en los bordes (`extraN`), sigue los bordes doblados o curvos.
  * Si la proporción se parece a una hoja A4/Carta, la ajusta exacta.
  */
-export function warp(canvas, quadN, maxSide = 2480) {
+export function warp(canvas, quadN, maxSide = 2480, extraN = null) {
   const W0 = canvas.width, H0 = canvas.height;
   const q = quadN.map(([x, y]) => [x * W0, y * H0]);
-  let w = Math.max(dist(q[0], q[1]), dist(q[3], q[2]));
-  let h = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+  const m = squareToQuad(q);
+  const inv = quadToSquare(m);
+  const at = (u, v) => {
+    const den = m.g * u + m.h * v + 1;
+    return [(m.a * u + m.b * v + m.c) / den, (m.d * u + m.e * v + m.f) / den];
+  };
+  // Cada lado: cuánto se aparta el borde real de la línea recta, a lo largo del lado.
+  const disp = {};
+  const lens = {};
+  const ends = { top: [q[0], q[1]], right: [q[1], q[2]], bottom: [q[3], q[2]], left: [q[0], q[3]] };
+  for (const side of SIDES) {
+    const pts = (extraN?.[side] || []).map(([x, y]) => [x * W0, y * H0]);
+    const knots = [{ t: 0, dx: 0, dy: 0, p: ends[side][0] }];
+    for (const p of pts) {
+      const t = sideParam(inv, side, p);
+      const base = side === 'top' ? at(t, 0) : side === 'bottom' ? at(t, 1) : side === 'left' ? at(0, t) : at(1, t);
+      knots.push({ t, dx: p[0] - base[0], dy: p[1] - base[1], p });
+    }
+    knots.push({ t: 1, dx: 0, dy: 0, p: ends[side][1] });
+    knots.sort((a, b) => a.t - b.t);
+    disp[side] = knots;
+    lens[side] = knots.slice(1).reduce((L, k, i) => L + dist(knots[i].p, k.p), 0);
+  }
+  const bent = SIDES.some((sd) => disp[sd].length > 2);
+  let w = Math.max(lens.top, lens.bottom);
+  let h = Math.max(lens.left, lens.right);
   const ratio = h / w;
   for (const target of [1.4142, 1.2941, 1 / 1.4142, 1 / 1.2941]) {
     if (Math.abs(ratio / target - 1) < 0.09) {
@@ -183,7 +246,22 @@ export function warp(canvas, quadN, maxSide = 2480) {
   const src = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W0, H0).data;
   const out = new ImageData(W, H);
   const o = out.data;
-  const m = squareToQuad(q);
+  // Desplazamientos de cada borde muestreados por columna (arriba/abajo) y por fila (izq/der).
+  const sample = (knots, n) => {
+    const dx = new Float32Array(n), dy = new Float32Array(n);
+    if (knots.length === 2) return { dx, dy };
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      while (k < knots.length - 2 && knots[k + 1].t < t) k++;
+      const a = knots[k], b = knots[k + 1];
+      const f = (t - a.t) / Math.max(1e-6, b.t - a.t);
+      dx[i] = a.dx + (b.dx - a.dx) * f;
+      dy[i] = a.dy + (b.dy - a.dy) * f;
+    }
+    return { dx, dy };
+  };
+  const T = sample(disp.top, W), Bo = sample(disp.bottom, W), L = sample(disp.left, H), R = sample(disp.right, H);
   for (let v = 0; v < H; v++) {
     const vv = (v + 0.5) / H;
     for (let u = 0; u < W; u++) {
@@ -191,6 +269,11 @@ export function warp(canvas, quadN, maxSide = 2480) {
       const den = m.g * uu + m.h * vv + 1;
       let X = (m.a * uu + m.b * vv + m.c) / den - 0.5;
       let Y = (m.d * uu + m.e * vv + m.f) / den - 0.5;
+      if (bent) {
+        // Mezcla de Coons: cada borde arrastra la imagen según qué tan cerca está
+        X += (1 - vv) * T.dx[u] + vv * Bo.dx[u] + (1 - uu) * L.dx[v] + uu * R.dx[v];
+        Y += (1 - vv) * T.dy[u] + vv * Bo.dy[u] + (1 - uu) * L.dy[v] + uu * R.dy[v];
+      }
       if (X < 0) X = 0; else if (X > W0 - 1.001) X = W0 - 1.001;
       if (Y < 0) Y = 0; else if (Y > H0 - 1.001) Y = H0 - 1.001;
       const xi = X | 0, yi = Y | 0, fx = X - xi, fy = Y - yi;
@@ -249,9 +332,32 @@ function paperLight(gray, w, h) {
 
 export const FILTERS = ['documento', 'gris', 'color', 'original'];
 
-/** Limpia la hoja enderezada según el modo. Modifica y devuelve el canvas. */
-export function enhance(canvas, mode) {
-  if (mode === 'original') return canvas;
+export const DEFAULT_ADJ = { brillo: 0, contraste: 0 };
+
+/**
+ * Limpia la hoja enderezada según el modo. Modifica y devuelve el canvas.
+ * adj.brillo y adj.contraste van de -50 a 50 (0 = automático).
+ */
+export function enhance(canvas, mode, adj = DEFAULT_ADJ) {
+  const br = adj?.brillo || 0;
+  const ct = adj?.contraste || 0;
+  // Ajuste lineal común (gris, color, sin cambios)
+  const kc = 1 + ct / 80; // 0,4 .. 1,6
+  const lin = (v) => (v - 128) * kc + 128 + br * 1.6;
+  if (mode === 'original') {
+    if (!br && !ct) return canvas;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    const img = g.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) d[i + c] = lin(d[i + c]);
+    g.putImageData(img, 0, 0);
+    return canvas;
+  }
+  // Documento: el brillo corre la ventana blanco/negro; el contraste la achica o agranda.
+  const center = 0.7 - br * 0.005;
+  const half = 0.18 * (1 - ct * 0.012);
+  const lo = center - half, span = 2 * half;
+  const linear = br !== 0 || ct !== 0;
   const w = canvas.width, h = canvas.height;
   const g = canvas.getContext('2d', { willReadFrequently: true });
   const img = g.getImageData(0, 0, w, h);
@@ -266,15 +372,16 @@ export function enhance(canvas, mode) {
       const j = i * 4;
       if (mode === 'color') {
         const k = 250 / bg;
-        for (let c = 0; c < 3; c++) d[j + c] = Math.min(255, d[j + c] * k);
+        for (let c = 0; c < 3; c++) d[j + c] = linear ? lin(Math.min(255, d[j + c] * k)) : Math.min(255, d[j + c] * k);
       } else {
         const r = gray[i] / bg; // 1 = papel, 0 = negro
         let v;
         if (mode === 'documento') {
-          const t = Math.min(1, Math.max(0, (r - 0.52) / (0.88 - 0.52)));
+          const t = Math.min(1, Math.max(0, (r - lo) / span));
           v = 255 * t * t * (3 - 2 * t); // curva suave: papel blanco, tinta negra
         } else {
           v = Math.min(255, 255 * Math.pow(Math.min(1, r * 1.04), 1.3));
+          if (linear) v = lin(v);
         }
         d[j] = d[j + 1] = d[j + 2] = v;
       }
@@ -298,7 +405,7 @@ export function rotateCanvas(canvas, deg) {
   return c;
 }
 
-/** Foto + esquinas + modo + giro → canvas final. */
-export function processPage(photo, quad, mode, rotate, maxSide) {
-  return rotateCanvas(enhance(warp(photo, quad, maxSide), mode), rotate);
+/** Foto + { quad, extra, mode, adj, rotate } → canvas final. */
+export function processPage(photo, { quad, extra, mode, adj, rotate = 0 }, maxSide) {
+  return rotateCanvas(enhance(warp(photo, quad, maxSide, extra), mode, adj), rotate);
 }
