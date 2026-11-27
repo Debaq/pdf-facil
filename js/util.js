@@ -72,6 +72,9 @@ const ICONS = {
   sello: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 13V9a5 5 0 0 1 10 0v4M7 16.5h10"/>',
   buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   atajo: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  encabezado: '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M7.5 6h9M7.5 18h9M7.5 10.5h9M7.5 13.5h6" stroke-width="1.6"/>',
+  igualar: '<rect x="3" y="3" width="11" height="14" rx="1.5"/><rect x="10" y="9" width="11" height="12" rx="1.5" fill="currentColor" fill-opacity=".15"/><path d="M6.5 7h4"/>',
+  bn: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
   zip: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M10 6h1M10 10h1M10 14h1M9.5 17.5h2v2h-2z"/>',
 };
 

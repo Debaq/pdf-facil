@@ -26,6 +26,9 @@ import sacarfotos from './tools/sacarfotos.js';
 import partir from './tools/partir.js';
 import datos from './tools/datos.js';
 import reparar from './tools/reparar.js';
+import encabezado from './tools/encabezado.js';
+import igualar from './tools/igualar.js';
+import bn from './tools/bn.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -35,7 +38,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
@@ -63,6 +66,9 @@ const KEYWORDS = {
   sacarfotos: 'sacar fotos imagenes extraer del pdf guardar las fotos',
   partir: 'dividir separar partir correo cortar en partes pesa mucho gmail limite',
   datos: 'datos ocultos autor metadatos privacidad propiedades quitar informacion fechas',
+  encabezado: 'encabezado pie de pagina texto arriba abajo titulo nombre fecha numero pagina cabecera pie membrete poner texto en cada hoja',
+  igualar: 'igualar tamano hojas a4 carta oficio mismo tamano distinto tamano escaneos mezclados hojas chicas grandes uniformar',
+  bn: 'blanco y negro grises gris escala de grises imprimir tinta color ahorrar tinta sin color monocromo b n',
   reparar: 'reparar arreglar roto danado no abre corrupto no se puede abrir',
 };
 const STOP = new Set('quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));

@@ -42,6 +42,9 @@ El menú está en 4 grupos:
 | Partir para enviar | Divide un PDF pesado en partes que no superen un tamaño (5, 10, 20, 25 MB u otro), con páginas seguidas. Muestra la lista de partes antes de descargar y entrega un .zip. Avisa si una sola página ya pesa más que el máximo |
 | Quitar datos ocultos | Muestra y quita título, autor, programa, fechas, metadatos XMP, archivos adjuntos, JavaScript y (si se marca) comentarios. Después comprueba que de verdad no quedan |
 | Reparar PDF | Para PDF que no abren: qpdf reconstruye el archivo; si no alcanza, pdf.js recupera las páginas como imagen (el texto deja de ser texto) |
+| Encabezado y pie de página | Texto arriba y/o abajo (izquierda/centro/derecha) con nombre del documento, fecha y "Página X de Y"; letra chica o mediana, saltar la portada, vista previa en vivo; texto real, respeta páginas giradas |
+| Igualar tamaño de hojas | Deja todas las hojas en A4, Carta o como la primera (verticales/horizontales según cada una), sin deformar; avisa cuántas tienen otro tamaño |
+| Blanco y negro para imprimir | Pasa a grises: "texto nítido" (reescribe colores e imágenes, el texto sigue siendo texto; si el PDF no se puede, cae solo a imagen) o "como imagen" (200 ppp); vista previa antes/después |
 
 **Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
 menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese
