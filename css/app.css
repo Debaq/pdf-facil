@@ -1214,3 +1214,44 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .toolbar-sep { display: none; }
   .file-summary { flex-direction: column; text-align: center; }
 }
+
+/* ---------- Celular: todo más compacto (letras, botones y espacios) ---------- */
+/* Va al final para ganarle a las reglas anteriores. Los botones quedan de al menos 40 px para el dedo. */
+@media (max-width: 600px) {
+  html { font-size: 14px; }
+  body { font-size: 15px; line-height: 1.4; }
+  .btn { min-height: 42px; padding: 0.45em 0.95em; }
+  .btn-lg { min-height: 48px; padding: 0.5em 1.2em; font-size: 1rem; }
+  .btn-sm { min-height: 36px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .input { min-height: 42px; }
+  .input.big { min-height: 46px; font-size: 1.05rem; }
+  .input.search-input { min-height: 46px; font-size: 1.05rem; padding-left: 44px; }
+  .menu-title { font-size: 1.7rem; margin: 10px 0 6px; }
+  .tool-grid { gap: 8px; }
+  .tool-card { padding: 10px 12px; gap: 12px; border-radius: 16px; }
+  .tool-card-icon { width: 42px; height: 42px; border-radius: 12px; }
+  .tool-card-icon .ico { width: 24px; height: 24px; }
+  .tool-card strong { font-size: 1rem; }
+  .tool-card small { font-size: 0.85rem; }
+  .topbar { padding: 6px 12px; gap: 8px; }
+  .btn-back { width: 40px; min-height: 40px; }
+  .tool-badge { width: 36px; height: 36px; border-radius: 10px; }
+  .tool-badge .ico { width: 22px; height: 22px; }
+  .topbar-title h1 { font-size: 1.15rem; }
+  .step { padding: 2px 8px 2px 2px; font-size: 0.85rem; }
+  .step-num { width: 24px; height: 24px; font-size: 0.8rem; }
+  .tool-main { padding: 14px 12px 110px; }
+  .dropzone { min-height: 0; padding: 22px 14px; gap: 8px; border-radius: 20px; }
+  .dropzone-icon { width: 64px; height: 64px; margin-bottom: 2px; }
+  .dropzone-icon .ico { width: 32px; height: 32px; }
+  .dropzone-title { font-size: 1.2rem; }
+  .tip { padding: 8px 12px; gap: 8px; font-size: 0.92rem; }
+  .choice-opt { padding: 8px 10px; gap: 8px; }
+  .choice-dot { width: 20px; height: 20px; }
+  .options { padding: 12px; gap: 12px; }
+  .actionbar { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .actionbar-inner { gap: 6px; }
+  .modal { padding: 18px 16px; border-radius: 20px; }
+  .result h2 { font-size: 1.4rem; }
+}
