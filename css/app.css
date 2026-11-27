@@ -798,6 +798,66 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .search-box { margin-top: 4px; }
 }
 
+/* Índice o marcadores, PDF a texto, Leer en voz alta */
+.idx-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+.idx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.idx-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); border: 2px solid transparent; }
+.idx-row.level-1 { margin-left: 32px; border-left: 4px solid color-mix(in srgb, var(--tool) 45%, white); }
+.idx-thumb { flex: none; width: 56px; padding: 0; border: 2px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; overflow: hidden; }
+.idx-thumb:hover { border-color: var(--tool); }
+.idx-thumb .thumb { min-height: 70px; }
+.idx-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.idx-title { width: 100%; }
+.idx-pagelab { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+.idx-page { width: 84px; }
+.idx-btns { display: flex; flex-wrap: wrap; gap: 2px; flex: none; max-width: 100px; justify-content: flex-end; }
+.idx-btns .icon-btn.on { background: color-mix(in srgb, var(--tool) 16%, white); color: var(--tool); }
+.idx-btns .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
+.idx-empty { text-align: center; padding: 24px 8px; }
+.idx-pick-modal { width: min(760px, 100%); }
+.idx-pick-box { padding: 18px; }
+.idx-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; margin-top: 14px; max-height: 60vh; overflow-y: auto; }
+.idx-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; background: #fff; border: 2px solid var(--line); border-radius: 12px; cursor: pointer; font: inherit; font-weight: 700; }
+.idx-pick:hover, .idx-pick.selected { border-color: var(--tool); background: color-mix(in srgb, var(--tool) 8%, white); }
+.txt-pages { display: flex; flex-direction: column; gap: 14px; }
+.txt-page { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 16px 18px; }
+.txt-page h3 { font-size: 1rem; margin-bottom: 8px; color: var(--tool); }
+.txt-page h3 small { font-weight: 500; color: var(--muted); }
+.txt-body { user-select: text; line-height: 1.55; }
+.txt-body p { margin: 0 0 0.8em; overflow-wrap: anywhere; }
+.txt-body p.txt-head { font-weight: 800; font-size: 1.1rem; }
+.txt-ocr > div { flex: 1; }
+.txt-ocr-btn { margin-top: 10px; }
+.voz-now { font-size: 1.05rem; line-height: 1.5; max-height: 9.5em; overflow-y: auto; padding: 10px 12px; background: color-mix(in srgb, var(--tool) 8%, white); border-radius: 12px; overflow-wrap: anywhere; }
+.voz-pos { margin-top: 6px; }
+.voz-box { position: absolute; border-radius: 4px; cursor: pointer; pointer-events: auto; border: 1px solid transparent; }
+.voz-box:hover { background: color-mix(in srgb, var(--tool) 10%, transparent); border-color: color-mix(in srgb, var(--tool) 35%, transparent); }
+.voz-box.active { background: color-mix(in srgb, #facc15 38%, transparent); border: 2px solid var(--tool); }
+.voz-noes-title strong { font-weight: 800; }
+.voz-noes p, .voz-empty p { margin: 0 0 6px; }
+.voz-panel select { width: 100%; }
+.voz-play { min-width: 190px; }
+.voz-play.playing { background: color-mix(in srgb, var(--tool) 78%, black); }
+.voz-panel .voz-ocr-btn { margin-top: 6px; }
+@media not (pointer: coarse) {
+  .idx-row { padding: 6px 10px; }
+  .idx-thumb { width: 44px; }
+  .idx-thumb .thumb { min-height: 56px; }
+  .txt-page { padding: 12px 16px; }
+  .voz-now { font-size: 0.98rem; max-height: 7em; }
+}
+@media (max-width: 600px) {
+  .idx-row { flex-wrap: wrap; }
+  .idx-fields { flex-basis: calc(100% - 80px); }
+  .idx-btns { max-width: none; width: 100%; justify-content: flex-start; }
+  .idx-row.level-1 { margin-left: 16px; }
+  .actionbar-inner .btn.voz-play { min-width: 0; flex: 1 1 100%; order: -1; }
+  .actionbar-inner .btn.voz-prev, .actionbar-inner .btn.voz-next { flex: 1 1 40%; padding-inline: 0.6em; min-width: 0; }
+  .actionbar-inner .btn.txt-copy, .actionbar-inner .btn.txt-txt { flex: 1 1 40%; padding-inline: 0.6em; min-width: 0; }
+  .voz-split .viewer { order: -1; }
+  .voz-split .voz-panel { order: 1; }
+}
+
 /* Cámara en vivo */
 .modal-cam { width: min(900px, 100%); padding: 16px; }
 .cam { display: flex; flex-direction: column; gap: 10px; }

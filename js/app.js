@@ -26,6 +26,9 @@ import sacarfotos from './tools/sacarfotos.js';
 import partir from './tools/partir.js';
 import datos from './tools/datos.js';
 import reparar from './tools/reparar.js';
+import indice from './tools/indice.js';
+import texto from './tools/texto.js';
+import voz from './tools/voz.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -35,7 +38,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, indice, texto, voz];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
@@ -64,6 +67,9 @@ const KEYWORDS = {
   partir: 'dividir separar partir correo cortar en partes pesa mucho gmail limite',
   datos: 'datos ocultos autor metadatos privacidad propiedades quitar informacion fechas',
   reparar: 'reparar arreglar roto danado no abre corrupto no se puede abrir',
+  indice: 'indice marcadores marcador contenido tabla de contenido capitulos secciones saltar navegar panel lateral titulos bookmarks',
+  texto: 'texto copiar word docx txt convertir a word sacar el texto pasar a word editar contenido copiar y pegar',
+  voz: 'voz leer en voz alta audio escuchar lector narrar hablar parlante oir dictar lectura',
 };
 const STOP = new Set('quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));
 const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]+/g, ' ').trim();

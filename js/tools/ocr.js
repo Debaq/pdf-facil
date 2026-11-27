@@ -5,11 +5,11 @@ import { openPdf, pdfBlob, libDoc, viewport1, renderPage, pageHasText, lazyThumb
 import { dropZone, runJob, finish, showError } from '../ui.js';
 import { toPdf } from '../viewer.js';
 
-const BASE = new URL('../../vendor/tesseract/', import.meta.url).href;
+export const BASE = new URL('../../vendor/tesseract/', import.meta.url).href;
 const DPI = 300;
 
 let tessPromise;
-function loadTesseract() {
+export function loadTesseract() {
   tessPromise ??= new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = `${BASE}tesseract.min.js`;
@@ -55,6 +55,58 @@ function cleanText(font, s) {
     }
   }
   return out.trim();
+}
+
+/**
+ * Lee con OCR (español) solo las páginas indicadas y devuelve un Map página -> [{ text, box }]
+ * (párrafos; box en puntos de la vista a escala 1). b = progreso de runJob.
+ */
+export async function ocrPages(src, pages, b) {
+  let worker;
+  try {
+    b.progress(0, pages.length, 'Preparando el lector (la primera vez tarda un poco más)…');
+    const cur = { i: 0, p: 0 };
+    const T = await loadTesseract();
+    worker = await T.createWorker('spa', 1, {
+      workerPath: `${BASE}worker.min.js`,
+      corePath: `${BASE}core/`,
+      langPath: `${BASE}lang/`,
+      workerBlobURL: false,
+      gzip: true,
+      logger: (m) => {
+        if (m.status === 'recognizing text') b.progress(cur.i + m.progress, pages.length, `Página ${cur.p} (${cur.i + 1} de ${pages.length})…`);
+      },
+    });
+    const result = new Map();
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      cur.i = i;
+      cur.p = p;
+      b.progress(i, pages.length, `Página ${p} (${i + 1} de ${pages.length})…`);
+      const vp = await viewport1(src, p);
+      const canvas = await renderPage(src, p, { scale: DPI / 72, maxPixels: 14e6 });
+      const k = canvas.width / vp.width;
+      const { data } = await worker.recognize(canvas, {}, { blocks: true });
+      canvas.width = canvas.height = 0;
+      const paras = [];
+      for (const block of data.blocks || []) {
+        for (const para of block.paragraphs) {
+          const text = para.text.replace(/\s+/g, ' ').trim();
+          if (!text || para.confidence < 30) continue;
+          const bb = para.bbox;
+          paras.push({ text, box: { x: bb.x0 / k, y: bb.y0 / k, w: (bb.x1 - bb.x0) / k, h: (bb.y1 - bb.y0) / k } });
+        }
+      }
+      result.set(p, paras);
+    }
+    return result;
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    console.error(e);
+    throw new UserError('No se pudo cargar el lector de letras. La primera vez necesita internet para descargarlo.');
+  } finally {
+    worker?.terminate();
+  }
 }
 
 export default {

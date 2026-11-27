@@ -42,6 +42,9 @@ El menú está en 4 grupos:
 | Partir para enviar | Divide un PDF pesado en partes que no superen un tamaño (5, 10, 20, 25 MB u otro), con páginas seguidas. Muestra la lista de partes antes de descargar y entrega un .zip. Avisa si una sola página ya pesa más que el máximo |
 | Quitar datos ocultos | Muestra y quita título, autor, programa, fechas, metadatos XMP, archivos adjuntos, JavaScript y (si se marca) comentarios. Después comprueba que de verdad no quedan |
 | Reparar PDF | Para PDF que no abren: qpdf reconstruye el archivo; si no alcanza, pdf.js recupera las páginas como imagen (el texto deja de ser texto) |
+| Índice o marcadores | Crea el índice lateral del PDF (título → página), con miniaturas para elegir el destino y "Sugerir" a partir de los títulos del texto; muestra y reemplaza el índice existente |
+| PDF a texto o Word | Muestra el texto por página, lo copia, y lo baja como .txt o .docx básico (párrafos, títulos en negrita); OCR solo para páginas sin texto |
+| Leer en voz alta | speechSynthesis del navegador (local) con voz en español, resalta el párrafo en la hoja; reproducir/pausa, anterior/siguiente, velocidad, empezar desde una página; OCR para escaneos |
 
 **Seguir con otra herramienta:** al terminar cualquier herramienta, "Seguir con este PDF en otra herramienta" lleva el resultado al
 menú (por ejemplo: juntar → numerar → firmar → achicar) sin tener que volver a cargarlo. Las herramientas que no sirven para ese
