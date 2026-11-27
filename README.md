@@ -22,7 +22,7 @@ El menú está en 4 grupos:
 | Convertir | Fotos a PDF | Fotos/escaneos a PDF (A4, Carta o tamaño de la foto; respeta la orientación del celular) |
 | | PDF a fotos | Cada página como JPG o PNG (normal 150 ppp / alta 300 ppp) |
 | | Texto buscable (OCR) | Lee las letras de un escaneo (español) y agrega una capa de texto invisible: la hoja se ve igual pero se puede buscar y copiar |
-| Ajustar | Achicar PDF | **Solo las fotos** (recomendado: el texto queda nítido) o **toda la página como foto** (escaneos). Muestra el peso estimado de cada nivel antes de achicar y deja descargar solo si conviene |
+| Ajustar | Achicar PDF | **Solo las fotos** (recomendado: el texto queda nítido) o **toda la página como foto** (escaneos). Muestra el peso estimado de cada nivel antes de achicar y deja descargar solo si conviene. También "que pese menos de…" (1, 2, 5, 10 MB o el que pongas): prueba niveles y deja la mejor calidad que cumple |
 | | Recortar márgenes | Recuadro con asas sobre la hoja, "Quitar bordes blancos solo", igual en todas o cada página distinta |
 | | Contraseña | Si el PDF tiene contraseña, la quita (sabiéndola); si no, le pone una (AES-256) |
 

@@ -2,6 +2,35 @@
 // El texto y los dibujos no se tocan, así que siguen nítidos y se pueden copiar.
 import { nextFrame } from './util.js';
 
+// Escalones para "que pese menos de…": de mejor calidad a más liviano.
+export const IMG_LADDER = [
+  { maxSide: 2600, q: 0.88 },
+  { maxSide: 2200, q: 0.8 },
+  { maxSide: 1800, q: 0.72 },
+  { maxSide: 1500, q: 0.64 },
+  { maxSide: 1200, q: 0.55 },
+  { maxSide: 1000, q: 0.46 },
+  { maxSide: 800, q: 0.38 },
+  { maxSide: 600, q: 0.3 },
+];
+
+/**
+ * Busca el escalón de mejor calidad cuyo resultado pesa <= limit.
+ * try(i) devuelve el peso (bytes) del escalón i. Devuelve { index, size, smallest } (index -1 si ninguno cumple).
+ */
+export async function searchLadder(n, limit, tryStep) {
+  const sizes = {};
+  const test = async (i) => (sizes[i] ??= await tryStep(i));
+  if ((await test(0)) <= limit) return { index: 0, smallest: 0 };
+  if ((await test(n - 1)) > limit) return { index: -1, smallest: n - 1 };
+  let lo = 0, hi = n - 1; // lo no cumple, hi cumple
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if ((await test(mid)) <= limit) hi = mid; else lo = mid;
+  }
+  return { index: hi, smallest: n - 1 };
+}
+
 export const IMG_LEVELS = {
   poco: { maxSide: 2400, q: 0.82 },
   medio: { maxSide: 1700, q: 0.7 },
@@ -136,6 +165,7 @@ export async function estimate(lib, fileSize) {
   return res;
 }
 
+/** `level` es 'poco' | 'medio' | 'mucho' o un objeto { maxSide, q }. */
 /** Recomprime las imágenes de `lib` (lo modifica). Devuelve cuántas se cambiaron. */
 export async function compressImages(lib, level, onProgress) {
   const { images } = listImages(lib);
@@ -150,7 +180,7 @@ export async function compressImages(lib, level, onProgress) {
     } catch {
       continue; // imagen rara: se deja como estaba
     }
-    const e = await encode(bmp, IMG_LEVELS[level]);
+    const e = await encode(bmp, typeof level === 'string' ? IMG_LEVELS[level] : level);
     bmp.close?.();
     if (e.bytes.length > img.size * 0.9) continue; // no vale la pena
     const d = img.obj.dict;

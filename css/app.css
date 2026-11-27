@@ -869,6 +869,32 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .voz-split .voz-panel { order: 1; }
 }
 
+/* Favoritas del menú */
+.tool-wrap { position: relative; display: flex; flex-direction: column; }
+.tool-wrap > .tool-card { flex: 1; padding-right: 56px; }
+.fav-btn { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; border-radius: 50%; color: var(--muted); cursor: pointer; opacity: 0.4; transition: opacity 0.15s, color 0.15s; }
+.fav-btn .ico { width: 20px; height: 20px; }
+.fav-btn:hover, .fav-btn:focus-visible { opacity: 1; background: color-mix(in srgb, var(--brand) 10%, white); }
+.fav-btn[aria-pressed="true"] { opacity: 1; color: #e0a100; }
+.fav-btn[aria-pressed="true"] .ico svg { fill: currentColor; }
+.fav-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+.fav-group { margin-top: 26px; }
+.fav-group[hidden] { display: none; }
+/* Compartir y peso exacto */
+.share-btn { width: 100%; margin-top: 4px; }
+.target-box { margin-top: 10px; padding: 14px 16px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); }
+.target-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.target-chips .chip { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.target-chips .chip[aria-pressed="true"] { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, white); }
+.target-chips input { width: 135px; }
+@media not (pointer: coarse) {
+  .fav-btn { opacity: 0; width: 34px; height: 34px; top: 6px; right: 6px; }
+  .tool-wrap:hover .fav-btn, .fav-btn:focus-visible { opacity: 0.7; }
+  .tool-wrap:hover .fav-btn:hover { opacity: 1; }
+  .fav-btn[aria-pressed="true"] { opacity: 1; }
+  .tool-wrap > .tool-card { padding-right: 44px; }
+}
+
 /* Cámara en vivo */
 .modal-cam { width: min(900px, 100%); padding: 16px; }
 .cam { display: flex; flex-direction: column; gap: 10px; }
