@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '06710114066d';
+self.PRECACHE_VERSION = 'ee975ed25e75';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -10,6 +10,7 @@ self.PRECACHE = [
   'icons/icon.svg',
   'index.html',
   'js/app.js',
+  'js/camara.js',
   'js/compress.js',
   'js/editor.js',
   'js/firma-pad.js',

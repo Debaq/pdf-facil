@@ -3,6 +3,7 @@ import { h, icon, newId, plural, toast, nextFrame, UserError } from '../util.js'
 import { pdfBlob, canvasToBlob, isImageFile } from '../pdf.js';
 import { runJob, finish, makeSortable, tip, choice, showError, bindDrop } from '../ui.js';
 import { loadPhoto, detectQuad, defaultQuad, processPage, rotateCanvas } from '../scan.js';
+import { capturePhoto, hasCamera } from '../camara.js';
 
 const SHEETS = { a4: [595.28, 841.89], carta: [612, 792] };
 const MODES = [
@@ -12,6 +13,9 @@ const MODES = [
   { value: 'original', label: 'Sin cambios', desc: 'Solo enderezada' },
 ];
 const touch = matchMedia('(pointer: coarse)').matches;
+// En el celular se usa la cámara del teléfono (mejor foto); en el PC, la webcam en vivo.
+const webcam = !touch && hasCamera();
+const canShoot = touch || webcam;
 
 async function readPhoto(file, maxSide) {
   try {
@@ -48,7 +52,12 @@ export default {
       if (fs.length === 1) editNew(fs[0]);
       else if (fs.length) addMany(fs);
     });
-    const takePhoto = () => camInput.click();
+    const takePhoto = async () => {
+      if (touch) return camInput.click();
+      if (!webcam) return galInput.click();
+      const f = await capturePhoto();
+      if (f) editNew(f);
+    };
     const pickPhotos = () => galInput.click();
 
     /** Varias fotos de una vez: se procesan solas; después se puede ajustar cada una. */
@@ -278,8 +287,8 @@ export default {
         h(
           'div',
           { class: 'toolbar' },
-          h('button', { class: 'btn btn-primary', onClick: takePhoto }, icon('camara'), touch ? 'Sacar otra foto' : 'Agregar otra foto'),
-          touch && h('button', { class: 'btn btn-soft', onClick: pickPhotos }, icon('fotos'), 'Elegir de la galería'),
+          h('button', { class: 'btn btn-primary', onClick: canShoot ? takePhoto : pickPhotos }, icon(canShoot ? 'camara' : 'fotos'), canShoot ? 'Sacar otra foto' : 'Agregar otra foto'),
+          canShoot && h('button', { class: 'btn btn-soft', onClick: pickPhotos }, icon('fotos'), touch ? 'Elegir de la galería' : 'Elegir fotos'),
         ),
         grid,
         h('div', { class: 'options' }, h('div', { class: 'option-group' }, h('h3', {}, 'Tamaño de la hoja'), choice(
@@ -357,15 +366,15 @@ export default {
         'div',
         { class: 'dropzone scan-start' },
         h('div', { class: 'dropzone-icon' }, icon('escanear')),
-        h('p', { class: 'dropzone-title' }, touch ? 'Saca una foto a la hoja' : 'Elige la foto de una hoja'),
+        h('p', { class: 'dropzone-title' }, canShoot ? 'Saca una foto a la hoja' : 'Elige la foto de una hoja'),
         h('div', { class: 'scan-start-actions' },
-          h('button', { class: 'btn btn-primary btn-lg', onClick: touch ? takePhoto : pickPhotos }, icon(touch ? 'camara' : 'fotos'), touch ? 'Sacar foto' : 'Elegir fotos'),
-          touch && h('button', { class: 'btn btn-soft btn-lg', onClick: pickPhotos }, icon('fotos'), 'Elegir de la galería'),
+          canShoot && h('button', { class: 'btn btn-primary btn-lg', onClick: takePhoto }, icon('camara'), touch ? 'Sacar foto' : 'Usar la cámara'),
+          h('button', { class: `btn ${canShoot ? 'btn-soft' : 'btn-primary'} btn-lg`, onClick: pickPhotos }, icon('fotos'), touch ? 'Elegir de la galería' : 'Elegir fotos'),
         ),
         h('ul', { class: 'scan-tips' },
           h('li', {}, 'Pon la hoja sobre una mesa oscura.'),
           h('li', {}, 'Con buena luz, y que se vea la hoja entera.'),
-          h('li', {}, touch ? 'Después puedes agregar más hojas.' : 'Desde el celular se abre la cámara directo.')),
+          h('li', {}, canShoot ? 'Después puedes agregar más hojas.' : 'Desde el celular se abre la cámara directo.')),
         camInput,
         galInput,
       );

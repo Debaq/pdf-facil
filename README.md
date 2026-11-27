@@ -30,7 +30,7 @@ El menú está en 4 grupos:
 
 | Herramienta | Qué hace |
 |---|---|
-| Escanear | Foto de una hoja (en el celular abre la cámara): detecta la hoja sola, 4 esquinas con lupa para ajustar, la endereza y la limpia (documento B/N, gris, color u original) con vista previa en vivo. Varias hojas, ordenables, y PDF en A4/Carta |
+| Escanear | Foto de una hoja (en el celular abre la cámara; en el PC usa la webcam en vivo, con contorno cuando ve la hoja): detecta la hoja sola, 4 esquinas con lupa para ajustar, la endereza y la limpia (documento B/N, gris, color u original) con vista previa en vivo. Varias hojas, ordenables, y PDF en A4/Carta |
 | Rellenar formulario | Recuadros celestes sobre los campos reales del PDF (texto, casillas, opciones, listas). Opción "que no se pueda cambiar después". Si el PDF no tiene campos, ofrece abrirlo en "Escribir en el PDF" |
 | Tapar datos | Recuadros negros arrastrando sobre la hoja, o "buscar y tapar" un dato en todas las páginas. Lo tapado se borra de verdad: esas páginas quedan como imagen y se quitan los datos ocultos del archivo |
 

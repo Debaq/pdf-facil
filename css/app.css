@@ -535,6 +535,19 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
   .scan-preview { max-height: 30dvh; }
 }
 
+/* Cámara en vivo */
+.modal-cam { width: min(900px, 100%); padding: 16px; }
+.cam { display: flex; flex-direction: column; gap: 10px; }
+.cam-view { position: relative; align-self: center; width: fit-content; max-width: 100%; background: #111; border-radius: 14px; overflow: hidden; line-height: 0; }
+.cam-video { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 200px); min-width: 320px; }
+.cam-outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cam-outline polygon { fill: color-mix(in srgb, var(--tool) 18%, transparent); stroke: var(--tool); stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: all .2s; }
+.cam-status { text-align: center; color: var(--muted); font-weight: 600; }
+.cam-status.ok { color: var(--tool); }
+.cam .result-actions { margin-top: 0; }
+.cam-shoot { min-width: 180px; }
+.modal-cam.flash .cam-view::after { content: ''; position: absolute; inset: 0; background: #fff; animation: fade .3s reverse forwards; }
+
 /* Contraseña / OCR */
 .pass-field { display: flex; align-items: center; gap: 8px; }
 .field-error { color: var(--danger); font-weight: 700; min-height: 1.5em; }
@@ -556,6 +569,113 @@ textarea.ff-text { resize: none; padding: 2px 3px; line-height: 1.2; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @keyframes pulse { 50% { filter: brightness(1.12); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- Computador (mouse): todo más compacto ----------
+   En celular/tablet (dedo) se mantiene grande. */
+@media not (pointer: coarse) {
+  body { font-size: 16px; }
+  .btn { min-height: 38px; padding: 0.4em 1em; gap: 0.45em; }
+  .btn-lg { min-height: 44px; padding: 0.5em 1.3em; font-size: 1rem; }
+  .btn-sm { min-height: 30px; padding: 0.2em 0.7em; font-size: 0.85rem; }
+  .ico { width: 1.15em; height: 1.15em; }
+  .icon-btn { width: 34px; height: 34px; }
+  .icon-btn .ico { width: 18px; height: 18px; }
+
+  .topbar { padding: 8px 20px; gap: 12px; }
+  .btn-back { min-height: 36px; }
+  .tool-badge { width: 34px; height: 34px; border-radius: 10px; }
+  .tool-badge .ico { width: 20px; height: 20px; }
+  .topbar-title h1 { font-size: 1.2rem; }
+  .step { padding: 3px 10px 3px 3px; font-size: 0.85rem; gap: 6px; }
+  .step-num { width: 24px; height: 24px; font-size: 0.8rem; }
+  .tool-main { padding: 16px 20px 90px; }
+  .actionbar { padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); }
+  .actionbar-inner { gap: 10px; }
+  .work { gap: 12px; }
+  .tip { padding: 8px 14px; gap: 10px; border-radius: 12px; }
+  .tip > .ico { width: 22px; height: 22px; }
+  .toolbar { gap: 8px; }
+  .input { min-height: 38px; }
+  .input.big { min-height: 44px; font-size: 1.05rem; }
+
+  /* Menú y portada */
+  .menu-title { font-size: 2.1rem; margin: 14px 0 4px; }
+  .tool-group { margin-top: 18px; }
+  .group-title { font-size: 0.85rem; margin-bottom: 8px; }
+  .tool-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .tool-card { padding: 12px 16px; gap: 14px; border-radius: 16px; }
+  .tool-card-icon { width: 48px; height: 48px; border-radius: 14px; }
+  .tool-card-icon .ico { width: 26px; height: 26px; }
+  .tool-card strong { font-size: 1.05rem; }
+  .tool-card small { font-size: 0.88rem; }
+  .extras { margin-top: 20px; }
+  .extras-summary { padding: 10px 16px; font-size: 1rem; }
+  .big-choice { padding: 16px 20px; gap: 14px; }
+  .big-choice .ico { width: 34px; height: 34px; }
+  .big-choice strong { font-size: 1.2rem; }
+
+  /* Zona para soltar */
+  .dropzone { min-height: min(52vh, 440px); padding: 28px 20px; gap: 8px; }
+  .dropzone-icon { width: 72px; height: 72px; margin-bottom: 4px; }
+  .dropzone-icon .ico { width: 36px; height: 36px; }
+  .dropzone-title { font-size: 1.35rem; }
+
+  /* Opciones */
+  .choice { gap: 8px; }
+  .choice-opt { padding: 8px 12px; gap: 10px; border-radius: 12px; }
+  .choice-dot { width: 20px; height: 20px; }
+  .choice-opt.selected .choice-dot::after { width: 10px; height: 10px; }
+  .choice-text small { font-size: 0.82rem; }
+  .options { padding: 14px 16px; gap: 14px; }
+  .option-group h3 { font-size: 0.98rem; margin-bottom: 6px; }
+  .side-panel { padding: 14px 16px; gap: 12px; top: 64px; max-height: calc(100dvh - 140px); overflow-y: auto; }
+  .split { grid-template-columns: minmax(260px, 320px) 1fr; gap: 18px; }
+  .pos-picker { width: 120px; height: 160px; margin-top: 4px; }
+  .pos-dot { width: 32px; height: 32px; }
+  .pos-arriba-centro, .pos-abajo-centro { left: 44px; }
+  .pos-lines { inset: 38px 20px; }
+  .check-row { gap: 10px; }
+  .check-row input { width: 20px; height: 20px; }
+  .file-summary { padding: 12px 14px; gap: 16px; }
+  .file-summary .thumb-wrap { width: 90px; }
+  .file-size { font-size: 1.4rem; }
+  .notice { padding: 10px 14px; font-size: 0.9rem; }
+
+  /* Tarjetas y visor */
+  .page-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .page-card { padding: 10px 10px 8px; gap: 6px; }
+  .file-list { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .viewer { grid-template-columns: 92px 1fr; gap: 12px; }
+  .strip { top: 64px; gap: 8px; }
+  .strip-item { padding: 4px; }
+  .edit-toolbar { gap: 8px; }
+  .tool-btn { flex-direction: row; gap: 6px; min-width: 0; padding: 6px 12px; border-radius: 12px; font-size: 0.9rem; }
+  .tool-btn .ico { width: 20px; height: 20px; }
+  .sig-mini { height: 32px; }
+  .scan-right { padding: 14px; top: 64px; max-height: calc(100dvh - 140px); overflow-y: auto; }
+
+  /* Ventanas */
+  .modal { padding: 22px 22px; }
+  .result { gap: 10px; }
+  .result h2 { font-size: 1.5rem; }
+  .result-icon { width: 64px; height: 64px; }
+  .result-icon .ico { width: 34px; height: 34px; }
+}
+
+/* Computador con pantalla baja (por ejemplo 1280×720 o 1366×768) */
+@media (not (pointer: coarse)) and (max-height: 820px) {
+  .landing { padding-top: 20px; }
+  .landing-logo { width: 84px; height: 84px; }
+  .landing h1 { font-size: 2.4rem; margin-top: 10px; }
+  .landing-actions { margin-top: 20px; }
+  .perks { margin-top: 24px; }
+  .perks li { padding: 12px 16px; }
+  .landing-preview { margin-top: 20px; }
+  .menu-title { font-size: 1.8rem; margin: 6px 0 0; }
+  .tool-group { margin-top: 12px; }
+  .dropzone { min-height: min(46vh, 360px); }
+  .scan-photo { max-height: calc(100dvh - 230px); }
+}
 
 /* ---------- Pantallas chicas ---------- */
 @media (max-width: 860px) {
