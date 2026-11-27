@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '0fcb3984c0a3';
+self.PRECACHE_VERSION = '8f0e7ed777c8';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -14,6 +14,7 @@ self.PRECACHE = [
   'js/compress.js',
   'js/editor.js',
   'js/firma-pad.js',
+  'js/misdatos.js',
   'js/pdf.js',
   'js/qpdf.js',
   'js/recientes.js',
