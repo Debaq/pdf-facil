@@ -3,13 +3,13 @@ import { h, icon, plural, newId, baseName, UserError } from '../util.js';
 import { isImageFile, pdfBlob, canvasToBlob } from '../pdf.js';
 import { dropZone, addMoreButton, runJob, finish, makeSortable, tip, bindDrop, choice } from '../ui.js';
 
-const SHEETS = {
+export const SHEETS = {
   a4: [595.28, 841.89],
   carta: [612, 792],
 };
 const MAX_SIDE = 2800; // px: suficiente para imprimir bien sin que pese de más
 
-async function decode(file) {
+export async function decode(file) {
   try {
     // 'from-image' respeta la orientación EXIF de las fotos del celular.
     return await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -29,7 +29,7 @@ async function decode(file) {
 }
 
 /** Dibuja la foto (girada y achicada si hace falta) y la devuelve como JPEG. */
-async function toJpeg(item) {
+export async function toJpeg(item) {
   const bmp = await decode(item.file);
   const w0 = bmp.width;
   const h0 = bmp.height;
@@ -49,6 +49,27 @@ async function toJpeg(item) {
   bmp.close?.();
   const blob = await canvasToBlob(c, 'image/jpeg', 0.9);
   return { bytes: new Uint8Array(await blob.arrayBuffer()), width: c.width, height: c.height };
+}
+
+/** Agrega a `out` una página con la foto. sheet: 'a4' | 'carta' | 'foto'. Devuelve la página. */
+export async function addPhotoPage(out, file, sheet = 'a4', rotate = 0) {
+  const img = await toJpeg({ file, rotate });
+  const emb = await out.embedJpg(img.bytes);
+  let pw, ph;
+  if (sheet === 'foto') {
+    pw = (img.width * 72) / 150;
+    ph = (img.height * 72) / 150;
+  } else {
+    [pw, ph] = SHEETS[sheet];
+    if (img.width > img.height) [pw, ph] = [ph, pw];
+  }
+  const page = out.addPage([pw, ph]);
+  const m = sheet !== 'foto' ? 28 : 0;
+  const k = Math.min((pw - 2 * m) / img.width, (ph - 2 * m) / img.height);
+  const dw = img.width * k;
+  const dh = img.height * k;
+  page.drawImage(emb, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
+  return page;
 }
 
 export default {

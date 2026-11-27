@@ -952,6 +952,58 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .md-extra { flex-wrap: wrap; }
 }
 
+/* Insertar o reemplazar páginas (Ordenar) */
+.blank-sheet { display: grid; place-items: center; max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 0 0 1px var(--line); color: var(--muted); font-size: 0.78rem; font-weight: 600; text-align: center; }
+.ins-btn { max-width: 100%; white-space: normal; text-align: left; }
+.ins { display: flex; flex-direction: column; gap: 14px; }
+.ins h2 { font-size: 1.5rem; }
+.ins-big { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 18px; border: 2px solid color-mix(in srgb, var(--tool) 25%, white); border-radius: 18px; background: color-mix(in srgb, var(--tool) 8%, white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ins-big:hover { background: color-mix(in srgb, var(--tool) 16%, white); }
+.ins-big .ico { width: 30px; height: 30px; flex: none; color: var(--tool); }
+.ins-big strong { display: block; font-size: 1.1rem; }
+.ins-big small { display: block; color: var(--muted); font-size: 0.9rem; }
+.ins-field { display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+.ins-select { width: 100%; max-width: 100%; }
+.ins-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+.ins-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; max-height: 42vh; overflow: auto; padding: 4px; }
+.ins-grid .page-card { padding: 8px 8px 6px; }
+.ins-label { font-size: 0.78rem; overflow-wrap: anywhere; line-height: 1.2; }
+.ins-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.ins-count { margin-right: auto; font-weight: 700; color: var(--muted); }
+@media not (pointer: coarse) {
+  .ins h2 { font-size: 1.3rem; }
+  .ins-big { padding: 12px 16px; }
+}
+
+/* Firmar con certificado */
+.cert-work { display: flex; flex-direction: column; gap: 18px; }
+.cert-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0; }
+.cert-pick .muted { overflow-wrap: anywhere; }
+.cert-msg { margin-top: 10px; }
+.cert-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; background: #e6f7ee; border: 2px solid #a6dfc0; border-radius: 14px; }
+.cert-card.bad { background: #fdf2f2; border-color: #f0b4b4; }
+.cert-title { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.1rem; }
+.cert-title .ico { width: 24px; height: 24px; }
+.cert-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.95rem; }
+.cert-row span { min-width: 110px; color: var(--muted); }
+.cert-row strong { overflow-wrap: anywhere; min-width: 0; }
+.cert-warn { color: var(--danger); font-weight: 700; }
+.cert-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+.cert-sig { display: block; max-width: 200px; max-height: 70px; margin: 8px 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.cert-sigs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.cert-sig-btn { border: 3px solid var(--line); border-radius: 10px; background: #fff; padding: 4px; cursor: pointer; }
+.cert-sig-btn.on { border-color: var(--tool); }
+.cert-sig-btn img { display: block; max-width: 110px; max-height: 44px; }
+.cert-reason { width: 100%; }
+.cert-honest p { font-size: 0.92rem; }
+@media (max-width: 520px) {
+  .cert-grid { grid-template-columns: 1fr; }
+  .cert-row span { min-width: 0; flex: 0 0 100%; }
+}
+@media not (pointer: coarse) {
+  .cert-card { padding: 12px 16px; }
+}
+
 /* Cámara en vivo */
 .modal-cam { width: min(900px, 100%); padding: 16px; }
 .cam { display: flex; flex-direction: column; gap: 10px; }
