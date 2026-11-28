@@ -1098,6 +1098,23 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .view-result-btn { margin-top: 4px; }
 }
 
+/* Word o Excel a PDF */
+.office-aviso { margin-bottom: 14px; }
+.office-aviso p { margin: 0; }
+.office-file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.office-file .ico { width: 26px; height: 26px; color: var(--tool); flex: none; }
+.office-name { overflow-wrap: anywhere; }
+.office-sheets { display: grid; gap: 10px; margin: 8px 0; }
+.office-status { margin: 16px 0; }
+.office-info { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 0; }
+.office-info .ico { color: var(--ok); }
+.office-wait { margin: 0; }
+.office-grid { margin-bottom: 24px; }
+@media not (pointer: coarse) {
+  .office-aviso { padding: 10px 14px; font-size: 0.9rem; }
+  .office-sheets { gap: 6px; }
+}
+
 /* Cámara en vivo */
 .modal-cam { width: min(900px, 100%); padding: 16px; }
 .cam { display: flex; flex-direction: column; gap: 10px; }
