@@ -5,6 +5,7 @@ import { dropZone, runJob, finish, showError, tip } from './ui.js';
 import { createViewer, pointIn, toPdf } from './viewer.js';
 import { savedSignatures, sessionSignatures, rememberSignature } from './firma-pad.js';
 import { pickSignature, pickStamp, fechaCL } from './sellos.js';
+import { elegirImagen, pedirQr } from './imagen-qr.js';
 import { loadDatos, listaDatos, editarDatos, borrarDatos, rutValido, AVISO_RUT } from './misdatos.js';
 
 const COLORS = { negro: [0.1, 0.1, 0.1], azul: [0.1, 0.25, 0.66], rojo: [0.78, 0.12, 0.12] };
@@ -156,7 +157,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
       const tipBox = h('div', { class: 'edit-tip' });
       const setTip = () => {
         if (placing) {
-          const what = { firma: 'la firma', texto: 'el texto', fecha: 'la fecha', check: 'el ✓', cruz: 'la ✗', sello: 'el sello', nota: 'la nota' }[placing.kind];
+          const what = { firma: 'la firma', texto: 'el texto', fecha: 'la fecha', check: 'el ✓', cruz: 'la ✗', sello: 'el sello', nota: 'la nota', imagen: 'la imagen', qr: 'el código QR' }[placing.kind];
           const drag = placing.kind === 'hl' || placing.kind === 'flecha';
           const msg = placing.kind === 'hl' ? 'Arrastra sobre el texto que quieres resaltar.' : placing.kind === 'flecha' ? 'Arrastra desde donde sale la flecha hasta donde apunta.' : `Toca en la hoja donde quieres poner ${what}.`;
           tipBox.replaceChildren(
@@ -198,6 +199,24 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         asking = false;
         if (!st) return;
         placing = { kind: 'sello', img: st.data, aspect: st.aspect };
+        refresh();
+      }
+      async function startImage() {
+        if (asking) return;
+        asking = true;
+        const r = await elegirImagen();
+        asking = false;
+        if (!r) return;
+        placing = { kind: 'imagen', img: r.data, aspect: r.aspect };
+        refresh();
+      }
+      async function startQr() {
+        if (asking) return;
+        asking = true;
+        const r = await pedirQr();
+        asking = false;
+        if (!r) return;
+        placing = { kind: 'qr', img: r.data, aspect: 1 };
         refresh();
       }
       const startPlacing = (p) => () => {
@@ -247,6 +266,8 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         h('div', { class: 'undo-group' }, undoBtn, redoBtn),
         h('button', { class: 'tool-btn', onClick: () => startSignature() }, icon('firma'), h('span', {}, 'Firma')),
         h('button', { class: 'tool-btn', onClick: () => startStamp() }, icon('sello'), h('span', {}, 'Sello')),
+        h('button', { class: 'tool-btn', 'data-act': 'imagen', onClick: () => startImage() }, icon('imagen'), h('span', {}, 'Imagen')),
+        h('button', { class: 'tool-btn', 'data-act': 'qr', onClick: () => startQr() }, icon('qr'), h('span', {}, 'QR')),
         h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'texto' }) }, icon('texto'), h('span', {}, 'Texto')),
         h('button', { class: 'tool-btn', onClick: startPlacing({ kind: 'fecha' }) }, icon('calendario'), h('span', {}, 'Fecha')),
         h('button', { class: 'tool-btn', onClick: () => { placing = { kind: 'check', img: stampImage('check'), aspect: 1 }; refresh(); } }, icon('check'), h('span', {}, 'Marca ✓')),
@@ -301,8 +322,9 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         if (placing.kind === 'nota') {
           Object.assign(it, { type: 'note', text: '', size: 11, w: 0.26, x: clamp(p.x - 0.02, 0, 0.74), y: clamp(p.y - 0.02, 0, 0.95) });
         } else if (placing.img) {
-          const w = placing.kind === 'firma' ? 0.28 : placing.kind === 'sello' ? 0.24 : 0.045;
-          const hh = (w * viewer.vp.width) / placing.aspect / viewer.vp.height;
+          let w = { firma: 0.28, sello: 0.24, imagen: 0.3, qr: 0.2 }[placing.kind] ?? 0.045;
+          let hh = (w * viewer.vp.width) / placing.aspect / viewer.vp.height;
+          if (hh > 0.5) { w *= 0.5 / hh; hh = 0.5; } // imágenes muy altas: que no tapen toda la hoja
           Object.assign(it, { type: 'img', img: placing.img, aspect: placing.aspect, w, x: clamp(p.x - w / 2, 0, 1 - w), y: clamp(p.y - hh / 2, 0, 1 - hh) });
         } else {
           Object.assign(it, { type: 'text', text: placing.kind === 'fecha' ? today() : placing.text || '', size: 12, color: 'negro', x: p.x, y: clamp(p.y - 0.01, 0, 0.98) });
@@ -454,7 +476,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
             h('img', { src: it.img, alt: '', draggable: 'false' }),
             del,
             h('span', { class: 'item-resize', title: 'Cambiar tamaño', onPointerdown: (e) => dragItem(e, it, el, 'resize') }),
-            isSel && (it.kind === 'firma' || it.kind === 'sello') && src.numPages > 1 &&
+            isSel && ['firma', 'sello', 'imagen', 'qr'].includes(it.kind) && src.numPages > 1 &&
               h('div', { class: 'item-bar below', onPointerdown: (e) => e.stopPropagation() },
                 h('button', { class: 'btn btn-sm btn-soft', onClick: () => copyToAll(it) }, 'Poner en todas las páginas')),
           );
@@ -664,7 +686,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
                 page.drawText(line, { x: t.x, y: t.y, size: it.size, font, color: PDFLib.rgb(0.1, 0.1, 0.1), rotate: rot });
               });
             } else if (it.type === 'img') {
-              if (!embedded.has(it.img)) embedded.set(it.img, await out.embedPng(it.img));
+              if (!embedded.has(it.img)) embedded.set(it.img, it.img.startsWith('data:image/jpeg') ? await out.embedJpg(it.img) : await out.embedPng(it.img));
               const w = it.w * vp.width;
               const hh = w / it.aspect;
               const a = toPdf(vp, X, Y + hh); // esquina de abajo a la izquierda, tal como se ve

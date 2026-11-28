@@ -1474,3 +1474,13 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .split.fill-screen > .viewer { order: 1; }
   .split.fill-screen > .side-panel { order: 2; flex: 0 1 auto; max-height: 32%; overflow-y: auto; overscroll-behavior: contain; position: static; padding: 10px 12px; gap: 10px; }
 }
+
+/* Imagen y QR en el editor */
+.qr-in { width: 100%; resize: vertical; min-height: 72px; }
+.qr-prev { display: grid; place-items: center; min-height: 220px; padding: 12px; border: 2px dashed var(--line); border-radius: 14px; background: #fff; }
+.qr-prev img { width: min(260px, 100%); height: auto; image-rendering: pixelated; }
+.qr-prev p { margin: 0; }
+@media (max-width: 700px) {
+  .qr-prev { min-height: 160px; }
+  .qr-prev img { width: min(200px, 100%); }
+}
