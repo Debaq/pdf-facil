@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = 'd7a74517be30';
+self.PRECACHE_VERSION = '596b9b06c1eb';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -17,6 +17,7 @@ self.PRECACHE = [
   'js/firmacert.js',
   'js/insertar.js',
   'js/misdatos.js',
+  'js/office.js',
   'js/pdf.js',
   'js/qpdf.js',
   'js/recientes.js',
@@ -43,6 +44,7 @@ self.PRECACHE = [
   'js/tools/numerar.js',
   'js/tools/nup.js',
   'js/tools/ocr.js',
+  'js/tools/office.js',
   'js/tools/ordenar.js',
   'js/tools/partir.js',
   'js/tools/pdfafoto.js',
@@ -61,6 +63,8 @@ self.PRECACHE = [
   'vendor/Sortable.min.js',
   'vendor/forge/forge.min.js',
   'vendor/jszip.min.js',
+  'vendor/office/docx-preview.min.js',
+  'vendor/office/xlsx.core.min.js',
   'vendor/pdf-lib.min.js',
   'vendor/pdfjs/iccs/CGATS001Compat-v2-micro.icc',
   'vendor/pdfjs/pdf.min.mjs',
