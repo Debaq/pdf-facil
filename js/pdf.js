@@ -5,6 +5,9 @@ import { UserError, nextFrame } from './util.js';
 const BASE = new URL('../vendor/pdfjs/', import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = `${BASE}pdf.worker.min.mjs`;
 
+/** Capa de texto de pdf.js (texto seleccionable sobre la página). */
+export const TextLayer = pdfjs.TextLayer;
+
 const isPdfFile = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 export const isImageFile = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name);
 

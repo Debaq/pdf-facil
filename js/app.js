@@ -33,9 +33,11 @@ import indice from './tools/indice.js';
 import texto from './tools/texto.js';
 import voz from './tools/voz.js';
 import certificado from './tools/certificado.js';
+import ver from './tools/ver.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
+  { title: 'Ver', tools: [ver] },
   { title: 'Armar', tools: [juntar, ordenar, sacar] },
   { title: 'Firmar y escribir', tools: [firmar, escribir, numerar, marca] },
   { title: 'Convertir', tools: [fotos, pdfafoto, ocr] },
@@ -48,6 +50,7 @@ const app = document.getElementById('app');
 
 // Palabras que usa la gente para pedir cada cosa (sin tildes ni mayúsculas; se comparan normalizadas).
 const KEYWORDS = {
+  ver: 'ver abrir leer mirar hojear visor visualizar buscar palabra imprimir previsualizar vista previa lector mostrar mirar un pdf buscar en el pdf zoom agrandar',
   juntar: 'unir pegar juntar combinar fusionar mezclar agrupar varios en uno anexar agregar',
   ordenar: 'ordenar mover cambiar orden reordenar girar rotar dar vuelta voltear paginas acomodar insertar agregar pagina hoja en blanco reemplazar cambiar una pagina poner pagina meter pagina sustituir',
   sacar: 'sacar una hoja borrar pagina eliminar quitar extraer separar hoja paginas cortar',
@@ -209,6 +212,8 @@ if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async (params) => {
     if (!params.files?.length) return;
     pendingFiles = await Promise.all(params.files.map((fh) => fh.getFile()));
+    pendingIsResult = false;
+    if (openInViewer()) return;
     location.hash = '#/menu';
     route();
   });
@@ -233,6 +238,7 @@ if (new URLSearchParams(location.search).get('compartido') === '1') {
       if (!files.length) return;
       pendingFiles = files;
       pendingIsResult = false;
+      if (openInViewer()) return;
       if (location.hash !== '#/menu') location.hash = '#/menu';
       else render();
     } catch (e) {
@@ -243,6 +249,14 @@ if (new URLSearchParams(location.search).get('compartido') === '1') {
 
 // "Seguir con este PDF en otra herramienta" (desde la pantalla de ¡Listo!)
 let pendingIsResult = false;
+
+/** Un solo PDF abierto desde el sistema o compartido: se ve directo en el visor (que ofrece "Hacer algo con este PDF"). */
+function openInViewer() {
+  if (pendingFiles?.length !== 1 || !acceptsFile(ver, pendingFiles[0])) return false;
+  if (location.hash === '#/ver') render();
+  else location.hash = '#/ver';
+  return true;
+}
 document.addEventListener('pdffacil:continuar', (e) => {
   pendingFiles = [e.detail.file];
   pendingIsResult = true;
@@ -328,7 +342,7 @@ function recentsSection() {
                 onClick: () => {
                   pendingFiles = [new File([it.blob], it.name, { type: 'application/pdf' })];
                   pendingIsResult = false;
-                  render();
+                  openInViewer();
                 },
               },
               h('span', { class: 'recent-thumb' }, url ? h('img', { src: url, alt: '' }) : icon('pdfafoto')),

@@ -12,6 +12,7 @@ El menú está en 4 grupos:
 
 | Grupo | Herramienta | Qué hace |
 |---|---|---|
+| Ver | Ver PDF | Visor para leer: todas las páginas en una columna, zoom (botones, Ctrl+rueda, pellizco), "Ajustar al ancho" / "Página entera", ir a una página, miniaturas e índice, **buscar palabras** (sin tildes ni mayúsculas, con "3 de 15" y resaltado), texto seleccionable, enlaces, imprimir, enviar y descargar. Las páginas se dibujan solo cuando se ven (sirve para PDF de cientos de páginas). Abre solo los PDF de Recientes, los que se abren desde el sistema o se comparten, y el "Ver el resultado" de la pantalla de ¡Listo! |
 | Armar | Juntar PDF | Varios PDF en uno, ordenando las tarjetas con el mouse o el dedo |
 | | Ordenar páginas | Mover, girar y borrar páginas (con "Deshacer"). También **agregar una hoja en blanco** (del tamaño de la vecina), **agregar páginas de otro PDF o fotos** (se ven sus miniaturas, se elige cuáles y dónde) y **reemplazar una página** por otra de otro PDF o por una foto. Lo que no se toca conserva texto y enlaces |
 | | Sacar páginas | Elegir páginas tocándolas (o escribiendo `1-3, 7`) → un PDF nuevo, o cada una por separado en un .zip |

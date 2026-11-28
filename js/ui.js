@@ -190,7 +190,7 @@ export const hooks = { recipe: null, onPdf: null }; // los conecta app.js (atajo
 const MIMES = { pdf: 'application/pdf', zip: 'application/zip', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', txt: 'text/plain' };
 
 /** Botón "Enviar (WhatsApp, correo…)" si el equipo puede compartir archivos; si no, null. */
-function shareButton(blob, name) {
+export function shareButton(blob, name, { label = 'Enviar (WhatsApp, correo…)', cls = 'btn btn-primary btn-lg share-btn' } = {}) {
   try {
     const ext = name.split('.').pop().toLowerCase();
     const file = new File([blob], name, { type: MIMES[ext] || blob.type || 'application/octet-stream' });
@@ -198,7 +198,7 @@ function shareButton(blob, name) {
     return h(
       'button',
       {
-        class: 'btn btn-primary btn-lg share-btn',
+        class: cls,
         onClick: async () => {
           try {
             await navigator.share({ files: [file], title: name });
@@ -210,7 +210,7 @@ function shareButton(blob, name) {
         },
       },
       icon('compartir'),
-      'Enviar (WhatsApp, correo…)',
+      label,
     );
   } catch {
     return null;
@@ -271,6 +271,20 @@ export function finish({ blob, name, extra, onMore, onMenu }) {
           },
           icon('flecha'),
           'Seguir con este PDF en otra herramienta',
+        ),
+      isPdf &&
+        h(
+          'button',
+          {
+            class: 'btn btn-soft view-result-btn',
+            onClick: async () => {
+              const { openViewerOverlay } = await import('./tools/ver.js');
+              const file = new File([blob], name, { type: 'application/pdf' });
+              openViewerOverlay(file, { onContinue: () => m.close() });
+            },
+          },
+          icon('visor'),
+          'Ver el resultado',
         ),
       h(
         'div',
