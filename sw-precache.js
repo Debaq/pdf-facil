@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '4cc0c2b1d3a3';
+self.PRECACHE_VERSION = 'd7a74517be30';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -52,6 +52,7 @@ self.PRECACHE = [
   'js/tools/sacarfotos.js',
   'js/tools/tapar.js',
   'js/tools/texto.js',
+  'js/tools/ver.js',
   'js/tools/voz.js',
   'js/ui.js',
   'js/util.js',
