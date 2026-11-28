@@ -34,6 +34,7 @@ import indice from './tools/indice.js';
 import texto from './tools/texto.js';
 import voz from './tools/voz.js';
 import certificado from './tools/certificado.js';
+import pdfa from './tools/pdfa.js';
 import ver from './tools/ver.js';
 import office from './tools/office.js';
 
@@ -46,7 +47,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado, pdfa];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
@@ -78,6 +79,7 @@ const KEYWORDS = {
   encabezado: 'encabezado pie de pagina texto arriba abajo titulo nombre fecha numero pagina cabecera pie membrete poner texto en cada hoja',
   igualar: 'igualar tamano hojas a4 carta oficio mismo tamano distinto tamano escaneos mezclados hojas chicas grandes uniformar',
   bn: 'blanco y negro grises gris escala de grises imprimir tinta color ahorrar tinta sin color monocromo b n',
+  pdfa: 'pdf/a pdfa pdf a archivar archivo larga duracion estado plataforma tramite oficial conservar norma iso',
   reparar: 'reparar arreglar roto danado no abre corrupto no se puede abrir',
   indice: 'indice marcadores marcador contenido tabla de contenido capitulos secciones saltar navegar panel lateral titulos bookmarks',
   texto: 'texto copiar word docx txt convertir a word sacar el texto pasar a word editar contenido copiar y pegar',
