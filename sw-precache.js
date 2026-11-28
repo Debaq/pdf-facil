@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '94907b2cbeb5';
+self.PRECACHE_VERSION = '1b3cfc456c12';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -57,9 +57,11 @@ self.PRECACHE = [
   'js/tools/tapar.js',
   'js/tools/texto.js',
   'js/tools/ver.js',
+  'js/tools/verificar.js',
   'js/tools/voz.js',
   'js/ui.js',
   'js/util.js',
+  'js/verificarfirmas.js',
   'js/viewer.js',
   'manifest.webmanifest',
   'vendor/Sortable.min.js',
