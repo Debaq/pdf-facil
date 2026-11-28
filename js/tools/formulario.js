@@ -207,7 +207,7 @@ export default {
         shell.setActions();
         return;
       }
-      viewer = createViewer(src, { onPage: overlay, badge: (p) => (fieldsByPage[p] ? String(new Set(fieldsByPage[p].map((f) => f.fieldName)).size) : '') });
+      viewer = createViewer(src, { pan: true, onPage: overlay, badge: (p) => (fieldsByPage[p] ? String(new Set(fieldsByPage[p].map((f) => f.fieldName)).size) : '') });
       const flat = h('input', { type: 'checkbox' });
       flat.addEventListener('change', () => (flatten = flat.checked));
       const pages = Object.keys(fieldsByPage).length;

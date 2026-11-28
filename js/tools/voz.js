@@ -265,7 +265,7 @@ export default {
         return;
       }
       shell.setStep(2);
-      viewer = createViewer(src, { onPage, compact: true });
+      viewer = createViewer(src, { onPage, compact: true, pan: true });
       els = {};
       els.now = h('p', { class: 'voz-now' }, 'Toca "Reproducir" para empezar.');
       els.pos = h('p', { class: 'muted small voz-pos' }, units.length ? `Párrafo ${cur + 1} de ${units.length}` : 'No hay texto para leer');

@@ -112,10 +112,38 @@ export function askSignature() {
       resolve(val);
     };
 
+    // En celular (o pantalla baja) la ventana ocupa toda la pantalla y el recuadro de firma usa todo el espacio libre.
+    const full = matchMedia('(max-width: 760px), (max-height: 560px)').matches;
+
     // --- Dibujar
     const canvas = h('canvas', { class: 'sig-canvas', width: 1400, height: 480 });
     const g = canvas.getContext('2d');
+    // Pantalla completa: el canvas toma la forma del recuadro (si no, el trazo se vería estirado).
+    // Al girar el teléfono se rehace, conservando lo ya dibujado.
+    const fitCanvas = () => {
+      const r = canvas.getBoundingClientRect();
+      if (r.width < 50 || r.height < 50) return;
+      const k = 3; // 3 px del canvas por px de pantalla: firma nítida (el trazo se engruesa igual, ver lineK)
+      const w = Math.round(r.width * k);
+      const hh = Math.round(r.height * k);
+      if (Math.abs(w - canvas.width) < 2 && Math.abs(hh - canvas.height) < 2) return;
+      let old = null;
+      if (!empty) {
+        old = document.createElement('canvas');
+        old.width = canvas.width;
+        old.height = canvas.height;
+        old.getContext('2d').drawImage(canvas, 0, 0);
+      }
+      canvas.width = w;
+      canvas.height = hh;
+      if (old) {
+        const f = Math.min(w / old.width, hh / old.height);
+        g.drawImage(old, (w - old.width * f) / 2, (hh - old.height * f) / 2, old.width * f, old.height * f);
+      }
+    };
     let drawing = false, last = null, empty = true;
+    // El grosor del trazo se pensó para el canvas de 1400 px mostrado a ~700 px (2 px por px de pantalla).
+    const lineK = () => canvas.width / (canvas.clientWidth || canvas.width / 2) / 2;
     const pos = (e) => {
       const r = canvas.getBoundingClientRect();
       return { x: ((e.clientX - r.left) / r.width) * canvas.width, y: ((e.clientY - r.top) / r.height) * canvas.height };
@@ -126,7 +154,7 @@ export function askSignature() {
       drawing = true;
       last = pos(e);
       g.beginPath();
-      g.arc(last.x, last.y, 2.5, 0, Math.PI * 2);
+      g.arc(last.x, last.y, 2.5 * lineK(), 0, Math.PI * 2);
       g.fillStyle = INKS[ink];
       g.fill();
       empty = false;
@@ -136,7 +164,7 @@ export function askSignature() {
       if (!drawing) return;
       const p = pos(e);
       g.strokeStyle = INKS[ink];
-      g.lineWidth = e.pressure && e.pointerType === 'pen' ? 3 + e.pressure * 6 : 5.5;
+      g.lineWidth = (e.pressure && e.pointerType === 'pen' ? 3 + e.pressure * 6 : 5.5) * lineK();
       g.lineCap = 'round';
       g.lineJoin = 'round';
       g.beginPath();
@@ -148,7 +176,7 @@ export function askSignature() {
     const stop = () => (drawing = false);
     canvas.addEventListener('pointerup', stop);
     canvas.addEventListener('pointercancel', stop);
-    const hint = h('p', { class: 'sig-hint' }, 'Firma aquí con el mouse o con el dedo');
+    const hint = h('p', { class: 'sig-hint' }, full ? 'Firma aquí con el dedo' : 'Firma aquí con el mouse o con el dedo');
     const clear = () => {
       g.clearRect(0, 0, canvas.width, canvas.height);
       empty = true;
@@ -160,6 +188,7 @@ export function askSignature() {
       h('div', { class: 'sig-box' }, canvas, hint, h('span', { class: 'sig-line' })),
       h('button', { class: 'btn btn-ghost', onClick: clear }, icon('borrar'), 'Borrar y empezar de nuevo'),
     );
+    const rotateTip = full && h('p', { class: 'sig-rotate muted small' }, 'Consejo: gira el teléfono para tener más espacio.');
 
     // --- Subir foto
     let photoData = null;
@@ -216,6 +245,7 @@ export function askSignature() {
         { class: 'sig' },
         h('h2', {}, 'Tu firma'),
         tabs,
+        rotateTip,
         drawPane,
         photoPane,
         h('div', { class: 'sig-row' }, h('span', { class: 'muted' }, 'Color:'), inks),
@@ -240,12 +270,18 @@ export function askSignature() {
           ),
         ),
       ),
-      { className: 'modal-wide' },
+      { className: full ? 'modal-wide sig-full' : 'modal-wide' },
     );
+    let ro = null;
+    if (full) {
+      ro = new ResizeObserver(() => fitCanvas());
+      ro.observe(canvas);
+    }
     // Cerrar con Escape o clic afuera también cuenta como cancelar.
     const obs = new MutationObserver(() => {
       if (!m.el.isConnected) {
         obs.disconnect();
+        ro?.disconnect();
         if (!done) {
           done = true;
           resolve(null);

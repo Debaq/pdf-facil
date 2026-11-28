@@ -58,6 +58,12 @@ archivo se ven apagadas.
 
 Firmar, escribir, numerar y la marca de agua respetan las páginas giradas (lo que se ve en pantalla es lo que queda en el PDF).
 
+**Zoom en la hoja** (Firmar, Escribir, Tapar datos, Rellenar formulario, Recortar, Numerar, Marca de agua, Encabezado y Leer en voz alta):
+botones − / + y "Ver la hoja entera", Ctrl+rueda en el PC, y en el celular **pellizcar o mover la hoja con dos dedos**
+(un dedo sigue siendo para dibujar, tapar o mover lo puesto). En el celular la hoja se ajusta al ancho de la pantalla,
+Tapar y Recortar muestran la hoja antes que las opciones, y al poner un texto la hoja se acerca sola para escribir con letra legible.
+La ventana de **firma** ocupa toda la pantalla en el celular (más cómodo con el teléfono horizontal).
+
 Cada herramienta sigue los mismos 3 pasos visibles arriba: **1 Elige → 2 Revisa → 3 Descarga**.
 
 ## Probar en este equipo

@@ -75,15 +75,25 @@ export default {
         cur = { x: Math.max(0, Math.min(1, p.x)), y: Math.max(0, Math.min(1, p.y)) };
         place();
       };
-      const up = () => {
+      const end = () => {
         viewer.layer.removeEventListener('pointermove', move);
         viewer.layer.removeEventListener('pointerup', up);
+        viewer.layer.removeEventListener('pointercancel', cancel);
+      };
+      // Cancelado (por ejemplo, entró un segundo dedo para hacer zoom): no se tapa nada.
+      const cancel = () => {
+        end();
+        box.remove();
+      };
+      const up = () => {
+        end();
         const b = { id: newId(), page: viewer.page, x0: Math.min(s.x, cur.x), y0: Math.min(s.y, cur.y), x1: Math.max(s.x, cur.x), y1: Math.max(s.y, cur.y) };
         if (b.x1 - b.x0 > 0.008 && b.y1 - b.y0 > 0.004) boxes.push(b);
         refresh();
       };
       viewer.layer.addEventListener('pointermove', move);
       viewer.layer.addEventListener('pointerup', up);
+      viewer.layer.addEventListener('pointercancel', cancel);
     }
 
     async function search(text) {
@@ -213,7 +223,7 @@ export default {
         h('div', { class: 'notice' }, icon('aviso'), h('p', {}, 'Las páginas donde tapes algo quedan como imagen, para que el dato desaparezca de verdad. Las demás no cambian.')),
         h('button', { class: 'btn btn-ghost', onClick: () => { src = null; draw(); } }, 'Usar otro PDF'),
       );
-      shell.main.replaceChildren(h('section', { class: 'split' }, panel, viewer.el));
+      shell.main.replaceChildren(h('section', { class: 'split hoja-primero' }, panel, viewer.el));
       refresh();
     }
 

@@ -104,10 +104,18 @@ export default {
         const up = () => {
           box.removeEventListener('pointermove', move);
           box.removeEventListener('pointerup', up);
+          box.removeEventListener('pointercancel', cancel);
           refresh();
+        };
+        // Cancelado (entró un segundo dedo para hacer zoom): el recuadro vuelve a como estaba.
+        const cancel = () => {
+          Object.assign(r, s.r);
+          place();
+          up();
         };
         box.addEventListener('pointermove', move);
         box.addEventListener('pointerup', up);
+        box.addEventListener('pointercancel', cancel);
       });
       viewer.layer.replaceChildren(box);
     }
@@ -194,7 +202,7 @@ export default {
           )),
         h('button', { class: 'btn btn-ghost', onClick: () => { src = null; draw(); } }, 'Usar otro PDF'),
       );
-      shell.main.replaceChildren(h('section', { class: 'split' }, panel, viewer.el));
+      shell.main.replaceChildren(h('section', { class: 'split hoja-primero' }, panel, viewer.el));
       refresh();
     }
 

@@ -382,8 +382,22 @@ button { font: inherit; color: inherit; }
 .strip-num { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 .strip-badge { position: absolute; top: -6px; right: -6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--tool); color: #fff; font-size: 0.8rem; font-weight: 800; display: grid; place-items: center; }
 .stage-col { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
-.stage-wrap { width: 100%; display: flex; justify-content: center; }
-.stage { position: relative; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.12), 0 12px 40px rgba(60,35,20,.14); }
+.stage-wrap { width: 100%; display: flex; padding: 4px; }
+/* Mientras dura el gesto la hoja se agranda con CSS: se recorta al recuadro, porque si se sale por el costado
+   el Chrome del celular "aleja" la página entera para mostrarla y todo se mueve */
+.stage-wrap.gesturing { overflow: clip; }
+/* margin: auto centra la hoja, y cuando es más ancha que el recuadro (con zoom) no corta el lado izquierdo */
+.stage { position: relative; flex: none; margin: auto; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.12), 0 12px 40px rgba(60,35,20,.14); }
+.stage-wrap.zoomed { overflow: auto; overscroll-behavior: contain; padding: 8px; background: #e6ddd4; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px; }
+.stage-pages, .zoom-box { display: flex; align-items: center; gap: 4px; }
+.stage-bar .icon-btn { border: 2px solid var(--line); background: #fff; }
+.stage-bar .icon-btn:disabled { opacity: .4; cursor: default; }
+.zoom-pct { min-width: 3.4em; text-align: center; font-weight: 700; font-size: 0.9rem; color: var(--muted); }
+.zoom-hint { display: none; color: var(--muted); font-size: 0.85rem; }
+@media (pointer: coarse) { .zoom-hint { display: inline; } }
+.stage-layer.pan { touch-action: pan-x pan-y; }
+.ico.flip { transform: scaleX(-1); }
 .stage-canvas canvas { display: block; }
 .stage-layer { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
 .stage-layer.free { overflow: visible; }
@@ -484,6 +498,35 @@ button { font: inherit; color: inherit; }
 .sig-row { display: flex; align-items: center; gap: 12px; }
 .sig-photo-preview { width: 100%; min-height: 160px; display: grid; place-items: center; padding: 16px; border: 2px dashed #c9bcb1; border-radius: 16px; background: repeating-conic-gradient(#f4efe9 0 25%, #fff 0 50%) 50% / 20px 20px; text-align: center; }
 .sig-photo-preview img { max-width: 100%; max-height: 200px; }
+/* Celular: la ventana de firma a pantalla completa, con el recuadro lo más grande posible */
+.modal-back:has(> .sig-full) { padding: 0; }
+.modal.sig-full { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+.sig-full .sig { flex: 1; min-height: 0; gap: 8px; }
+.sig-full .sig h2 { display: none; }
+.sig-full .sig-pane:not([hidden]) { flex: 1; min-height: 0; }
+.sig-full .sig-box { flex: 1; min-height: 140px; }
+.sig-full .sig-canvas { height: 100%; aspect-ratio: auto; }
+.sig-full .sig-line { bottom: 22%; }
+.sig-full .check-row { font-size: 0.9rem; }
+.sig-full .result-actions { margin-top: 0; }
+.sig-full .sig-photo-preview { flex: 1; }
+/* "Borrar y empezar de nuevo" encima del recuadro, para no quitarle alto */
+.sig-full .sig-pane { position: relative; }
+.sig-full .sig-pane > .btn-ghost { position: absolute; top: 6px; right: 6px; z-index: 1; min-height: 36px; padding: 4px 10px; font-size: 0.85rem; background: rgba(255, 255, 255, 0.92); box-shadow: var(--shadow); }
+.sig-rotate { text-align: center; margin: 0; }
+@media (orientation: landscape) { .sig-rotate { display: none; } }
+/* Teléfono horizontal: poco alto. Pestañas, color y botones en filas compactas para dejarle el alto al recuadro */
+@media (max-height: 560px) {
+  .modal.sig-full { padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+  .sig-full .sig { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr auto auto; gap: 6px 12px; }
+  .sig-full .choice.tabs { grid-column: 1; grid-row: 1; }
+  .sig-full .sig-row { grid-column: 2; grid-row: 1; }
+  .sig-full .sig-pane { grid-column: 1 / -1; grid-row: 2; }
+  .sig-full .check-row { grid-column: 1; grid-row: 3; align-self: center; }
+  .sig-full .result-actions { grid-column: 2; grid-row: 3; flex-wrap: nowrap; }
+  .sig-full .choice-opt { padding: 4px 12px; min-height: 0; }
+  .sig-full .btn-lg { min-height: 40px; }
+}
 
 /* Rellenar formulario */
 .ff { position: absolute; box-sizing: border-box; margin: 0; border: 1.5px solid color-mix(in srgb, var(--tool) 55%, white); border-radius: 3px; background: color-mix(in srgb, var(--tool) 13%, transparent); font-family: Helvetica, Arial, "Liberation Sans", sans-serif; color: #111; transition: background .15s, box-shadow .15s; }
@@ -1292,6 +1335,8 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .topbar { grid-template-columns: auto 1fr; }
   .split { grid-template-columns: 1fr; }
   .side-panel { position: static; }
+  /* Tapar y recortar: lo principal pasa en la hoja, así que va primero (las opciones quedan debajo) */
+  .split.hoja-primero > .viewer { order: -1; }
   .steps { grid-column: 1 / -1; justify-content: center; }
 }
 @media (max-width: 600px) {
@@ -1365,6 +1410,12 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .actionbar-inner { gap: 6px; }
   .modal { padding: 18px 16px; border-radius: 20px; }
   .result h2 { font-size: 1.4rem; }
+}
+/* Dedo: asas y botones chicos de la hoja con zona de toque más grande (invisible) */
+@media (pointer: coarse) {
+  .item-del::after, .item-move::after, .item-resize::after, .crop-h::after { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
+  .item-resize { width: 26px; height: 26px; right: -13px; bottom: -13px; }
+  .redact .item-del { display: grid; }
 }
 /* iPhone: Safari hace zoom (y la página queda más ancha que la pantalla) al tocar un campo con letra menor a 16 px */
 @media (pointer: coarse) {

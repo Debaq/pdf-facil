@@ -143,7 +143,7 @@ export default {
         return;
       }
       shell.setStep(2);
-      viewer = createViewer(src, { onPage: preview, compact: true });
+      viewer = createViewer(src, { onPage: preview, compact: true, pan: true });
       const skip = h('input', { type: 'checkbox' });
       skip.addEventListener('change', () => {
         opt.skipFirst = skip.checked;

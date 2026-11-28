@@ -152,7 +152,7 @@ export default {
         return;
       }
       shell.setStep(2);
-      viewer = createViewer(src, { onPage: preview, compact: true });
+      viewer = createViewer(src, { onPage: preview, compact: true, pan: true });
       const input = h('input', { type: 'text', class: 'input wide', value: opt.text, maxlength: '40', 'aria-label': 'Texto de la marca' });
       input.addEventListener('input', () => {
         opt.text = input.value;

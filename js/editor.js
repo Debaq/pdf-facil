@@ -272,7 +272,24 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           return;
         }
         if (placing.kind === 'hl' || placing.kind === 'flecha') return startShape(e);
-        const p = pointIn(viewer.layer, e);
+        // Se pone al levantar el dedo (no al apoyarlo): así, si entra un segundo dedo para hacer zoom,
+        // llega un pointercancel y no queda nada puesto por error.
+        const layer = viewer.layer;
+        layer.setPointerCapture(e.pointerId);
+        const end = () => {
+          layer.removeEventListener('pointerup', up);
+          layer.removeEventListener('pointercancel', end);
+        };
+        const up = (ev) => {
+          end();
+          if (placing) placeAt(pointIn(layer, ev));
+        };
+        layer.addEventListener('pointerup', up);
+        layer.addEventListener('pointercancel', end);
+      }
+
+      function placeAt(raw) {
+        const p = { x: clamp(raw.x, 0, 1), y: clamp(raw.y, 0, 1) };
         const it = { id: newId(), page: viewer.page, kind: placing.kind };
         if (placing.kind === 'nota') {
           Object.assign(it, { type: 'note', text: '', size: 11, w: 0.26, x: clamp(p.x - 0.02, 0, 0.74), y: clamp(p.y - 0.02, 0, 0.95) });
@@ -288,9 +305,18 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         placing = null;
         refresh();
         if ((it.type === 'text' || it.type === 'note') && !it.text) {
-          const ed = viewer.layer.querySelector(`[data-id="${it.id}"] .text-edit`);
-          ed?.focus();
-          setTimeout(() => ed?.isConnected && document.activeElement !== ed && ed.focus(), 0);
+          const focusText = () => {
+            const ed = viewer.layer.querySelector(`[data-id="${it.id}"] .text-edit`);
+            ed?.focus();
+            setTimeout(() => ed?.isConnected && document.activeElement !== ed && ed.focus(), 0);
+          };
+          // Celular: con la hoja entera la letra se ve de 6-7 px y no se puede escribir. Se acerca al lugar tocado.
+          if (window.innerWidth <= 600 && viewer.zoom < 1.9) {
+            const r = viewer.layer.getBoundingClientRect();
+            viewer.zoomTo(2.5, r.left + p.x * r.width, r.top + p.y * r.height).then(focusText);
+          } else {
+            focusText();
+          }
         }
       }
 
