@@ -21,6 +21,7 @@ El menú está en 4 grupos:
 | | Numerar páginas | Posición en una hoja de ejemplo, formatos "1", "Página 1", "1 de 10"…, saltar portada, vista previa en vivo |
 | | Marca de agua | "CONFIDENCIAL", "COPIA"… grande en diagonal o repetida, color e intensidad, vista previa en vivo |
 | Convertir | Fotos a PDF | Fotos/escaneos a PDF (A4, Carta o tamaño de la foto; respeta la orientación del celular) |
+| | Word o Excel a PDF | .docx (Word) y .xlsx/.ods (Excel) a PDF **con texto real** (seleccionable, nítido, liviano; tildes y ñ). Word: docx-preview arma las hojas y se escribe el PDF página por página (viñetas y números, tablas, bordes y fondos, fotos, encabezado y pie), tamaño "como el documento", A4 o Carta; corta las páginas sin partir líneas, filas ni fotos. Excel: se eligen las hojas; cada una se ajusta al ancho (vertical u horizontal solo; si es demasiado ancha se reparte en varias hojas), las filas no se parten y el encabezado se repite en cada página. Vista previa real antes de crear. Aviso de que es aproximado. .doc/.xls/.odt antiguos: mensaje claro |
 | | PDF a fotos | Cada página como JPG o PNG (normal 150 ppp / alta 300 ppp) |
 | | Texto buscable (OCR) | Lee las letras de un escaneo (español) y agrega una capa de texto invisible: la hoja se ve igual pero se puede buscar y copiar |
 | Ajustar | Achicar PDF | **Solo las fotos** (recomendado: el texto queda nítido) o **toda la página como foto** (escaneos). Muestra el peso estimado de cada nivel antes de achicar y deja descargar solo si conviene. También "que pese menos de…" (1, 2, 5, 10 MB o el que pongas): prueba niveles y deja la mejor calidad que cumple |
@@ -98,7 +99,8 @@ menú). La versión en uso se ve al pie del menú.
 
 Librerías incluidas en `vendor/` (sin CDN, para que funcione sin internet):
 pdf.js 6.5 (Apache-2.0), pdf-lib 1.17 (MIT), node-forge 1.4 (BSD-3-Clause o GPLv2; solo se carga al usar "Firmar con certificado"), SortableJS 1.15 (MIT), JSZip 3.10 (MIT/GPLv3),
-qpdf 12.2 vía @neslinesli93/qpdf-wasm (Apache-2.0), tesseract.js 7 + datos `spa` best_int (Apache-2.0).
+qpdf 12.2 vía @neslinesli93/qpdf-wasm (Apache-2.0), tesseract.js 7 + datos `spa` best_int (Apache-2.0),
+docx-preview 0.4.1 (Apache-2.0) y SheetJS Community Edition 0.20.3 `xlsx.core` (Apache-2.0), que se cargan solo al usar "Word o Excel a PDF" (`vendor/office/`, ~0,6 MB, guardados para usar sin internet; licencias en `LICENSE-*` de esa carpeta).
 
 El lector de letras del OCR (`vendor/tesseract`, ~14 MB, aunque cada equipo descarga solo ~6 MB) no se guarda al instalar:
 se descarga la primera vez que se usa "Texto buscable" y desde ahí queda guardado.
@@ -107,6 +109,7 @@ se descarga la primera vez que se usa "Texto buscable" y desde ahí queda guarda
 
 - PDF con contraseña: no se abren (se avisa).
 - "Achicar" no achica PDF que son solo texto (ya son livianos; lo avisa). Imágenes CMYK, con máscaras de color o en formatos de escáner (JBIG2/CCITT) se dejan tal cual.
+- Word o Excel a PDF: es una conversión aproximada (no usa Word): diseños complejos (columnas, cuadros de texto, SmartArt, gráficos, encabezados especiales) pueden cambiar; las letras usan fuentes estándar del PDF (Helvetica, Times, Courier) y se sustituyen los símbolos raros; Excel sin colores ni bordes propios (se dibuja una grilla suave); .doc/.xls/.odt antiguos no se leen.
 - OCR: solo español; tarda unos segundos por página.
 - Fotos HEIC de iPhone: Chrome/Edge en Windows no las leen; se avisa.
 - Firefox de escritorio no instala PWA (se puede usar con "Probar ahora").

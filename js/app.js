@@ -3,6 +3,7 @@ import { h, icon, toast } from './util.js';
 import { toolShell, modal, bindDrop, hooks } from './ui.js';
 import * as recientes from './recientes.js';
 import { isImageFile } from './pdf.js';
+import { isOfficeFile } from './office.js';
 import juntar from './tools/juntar.js';
 import ordenar from './tools/ordenar.js';
 import sacar from './tools/sacar.js';
@@ -34,13 +35,14 @@ import texto from './tools/texto.js';
 import voz from './tools/voz.js';
 import certificado from './tools/certificado.js';
 import ver from './tools/ver.js';
+import office from './tools/office.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
   { title: 'Ver', tools: [ver] },
   { title: 'Armar', tools: [juntar, ordenar, sacar] },
   { title: 'Firmar y escribir', tools: [firmar, escribir, numerar, marca] },
-  { title: 'Convertir', tools: [fotos, pdfafoto, ocr] },
+  { title: 'Convertir', tools: [fotos, office, pdfafoto, ocr] },
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
@@ -80,9 +82,10 @@ const KEYWORDS = {
   indice: 'indice marcadores marcador contenido tabla de contenido capitulos secciones saltar navegar panel lateral titulos bookmarks',
   texto: 'texto copiar word docx txt convertir a word sacar el texto pasar a word editar contenido copiar y pegar',
   certificado: 'certificado firma digital firma electronica avanzada p12 pfx token rut sello digital firmar con certificado firma avanzada validez legal notaria tramite',
+  office: 'word excel docx xlsx documento planilla hoja de calculo convertir word pasar a pdf office libreoffice ods pasar word a pdf guardar como pdf',
   voz: 'voz leer en voz alta audio escuchar lector narrar hablar parlante oir dictar lectura',
 };
-const STOP = new Set('quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));
+const STOP = new Set('de quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));
 const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]+/g, ' ').trim();
 const stem = (w) => w.replace(/(ando|iendo|ar|er|ir|as|es|os|a|e|o|s)$/, '');
 
@@ -267,7 +270,7 @@ document.addEventListener('pdffacil:continuar', (e) => {
 
 hooks.onPdf = (f) => recientes.add(f);
 
-const acceptsFile = (tool, f) => (tool.accepts === 'image' ? isImageFile(f) : /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+const acceptsFile = (tool, f) => (tool.accepts === 'image' ? isImageFile(f) : tool.accepts === 'office' ? isOfficeFile(f) : /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
 
 function takeFiles(tool) {
   if (!pendingFiles) return undefined;
