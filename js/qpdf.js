@@ -62,6 +62,12 @@ export async function rewrite(bytes) {
   return r.out && r.code !== 2 ? r.out : bytes;
 }
 
+/** Reescritura para archivar: sin flujos de objetos, datos con Flate (decodifica LZW) y sin objetos sueltos. */
+export async function rewriteArchive(bytes) {
+  const r = await run(['--object-streams=disable', '--stream-data=compress', '--decode-level=generalized', '/in.pdf', '/out.pdf'], bytes);
+  return r.out && r.code !== 2 ? r.out : bytes;
+}
+
 /**
  * Intenta reparar un PDF dañado: qpdf reconstruye el índice interno y reescribe el archivo.
  * Devuelve { bytes, warnings, log }, o { bytes: null, log } si no pudo.

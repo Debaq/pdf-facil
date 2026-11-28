@@ -1,0 +1,4 @@
+sRGB2014.icc - perfil de color sRGB (IEC 61966-2-1) del International Color Consortium (https://www.color.org).
+Copyright International Color Consortium, 2015. El ICC permite usarlo, copiarlo, incrustarlo en archivos
+y redistribuirlo libremente, siempre que se mantenga el aviso de copyright (que va dentro del propio perfil).
+Lo usa la herramienta "PDF/A para archivar" como perfil de salida (OutputIntent) de los PDF/A-2b.

@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '1b3cfc456c12';
+self.PRECACHE_VERSION = '79474d003938';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -49,6 +49,7 @@ self.PRECACHE = [
   'js/tools/office.js',
   'js/tools/ordenar.js',
   'js/tools/partir.js',
+  'js/tools/pdfa.js',
   'js/tools/pdfafoto.js',
   'js/tools/recortar.js',
   'js/tools/reparar.js',
@@ -66,6 +67,8 @@ self.PRECACHE = [
   'manifest.webmanifest',
   'vendor/Sortable.min.js',
   'vendor/forge/forge.min.js',
+  'vendor/icc/LEEME.txt',
+  'vendor/icc/sRGB2014.icc',
   'vendor/jszip.min.js',
   'vendor/office/docx-preview.min.js',
   'vendor/office/xlsx.core.min.js',
