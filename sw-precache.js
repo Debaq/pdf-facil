@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '1f0c6d7bb22b';
+self.PRECACHE_VERSION = '7f2d2baa04f6';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -15,6 +15,7 @@ self.PRECACHE = [
   'js/editor.js',
   'js/firma-pad.js',
   'js/firmacert.js',
+  'js/imagen-qr.js',
   'js/insertar.js',
   'js/misdatos.js',
   'js/office.js',
@@ -90,4 +91,6 @@ self.PRECACHE = [
   'vendor/pdfjs/wasm/qcms_bg.wasm',
   'vendor/qpdf/qpdf.js',
   'vendor/qpdf/qpdf.wasm',
+  'vendor/qrcode/qrcode.mjs',
+  'vendor/qrcode/qrcode_UTF8.mjs',
 ];

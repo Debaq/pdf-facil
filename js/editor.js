@@ -202,10 +202,9 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         refresh();
       }
       async function startImage() {
-        if (asking) return;
-        asking = true;
+        // Sin el candado `asking`: si el navegador no avisa cuando se cancela el selector de archivos,
+        // quedaría puesto y bloquearía Firma, Sello y QR.
         const r = await elegirImagen();
-        asking = false;
         if (!r) return;
         placing = { kind: 'imagen', img: r.data, aspect: r.aspect };
         refresh();
