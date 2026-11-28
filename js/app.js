@@ -73,7 +73,7 @@ const KEYWORDS = {
   comparar: 'comparar diferencias cambios versiones revisar dos pdf',
   limpiar: 'limpiar escaneo hojas en blanco enderezar torcidas paginas vacias',
   sacarfotos: 'sacar fotos imagenes extraer del pdf guardar las fotos',
-  partir: 'dividir separar partir correo cortar en partes pesa mucho gmail limite',
+  partir: 'dividir separar partir correo cortar en partes pesa mucho gmail limite cada paginas de a dos cada n paginas capitulos indice marcadores secciones',
   datos: 'datos ocultos autor metadatos privacidad propiedades quitar informacion fechas',
   encabezado: 'encabezado pie de pagina texto arriba abajo titulo nombre fecha numero pagina cabecera pie membrete poner texto en cada hoja',
   igualar: 'igualar tamano hojas a4 carta oficio mismo tamano distinto tamano escaneos mezclados hojas chicas grandes uniformar',

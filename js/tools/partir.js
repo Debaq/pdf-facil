@@ -1,5 +1,7 @@
-// Partir un PDF pesado en varias partes que no pasen de cierto peso (para enviarlas por correo).
-// Cada parte son páginas seguidas. El peso se mide de verdad: se arma el PDF y se mira cuánto pesa.
+// Partir un PDF en varias partes de páginas seguidas, de tres formas:
+// - por peso (para enviarlas por correo): el peso se mide de verdad, se arma el PDF y se mira cuánto pesa;
+// - cada cierta cantidad de páginas;
+// - por capítulos, según el índice (marcadores) del PDF.
 import { h, icon, plural, baseName, formatSize, nextFrame, UserError } from '../util.js';
 import { openPdf, lazyThumb, libDoc } from '../pdf.js';
 import { dropZone, runJob, finish, choice, showError, tip } from '../ui.js';
@@ -57,14 +59,17 @@ async function split(lib, total, srcSize, max, onProgress) {
 
 export default {
   id: 'partir',
-  title: 'Partir para enviar',
-  desc: 'Dividir un PDF pesado en partes para el correo',
+  title: 'Partir PDF',
+  desc: 'En partes por peso (para el correo), cada N páginas o por capítulos',
   icon: 'partir',
   color: '#65a30d',
   accepts: 'pdf',
 
   render(shell, ctx) {
     let src = null;
+    let mode = 'peso'; // 'peso' | 'paginas' | 'indice'
+    let every = 2; // páginas por parte en el modo 'paginas'
+    let chapters = null; // [{ title, from }] del índice, o [] si no tiene
     let sizeSel = '10';
     let custom = '15';
     let parts = null; // null = aún no se calculan
@@ -83,7 +88,38 @@ export default {
       if (!s) return;
       src = s;
       parts = null;
+      chapters = await readChapters(s).catch(() => []);
+      if (mode === 'indice' && !chapters.length) mode = 'peso';
       draw();
+    }
+
+    /** Capítulos del índice (primer nivel): título y página donde empieza (desde 0), en orden y sin repetidos. */
+    async function readChapters(s) {
+      const outline = (await s.doc.getOutline()) || [];
+      const out = [];
+      for (const it of outline) {
+        let dest = it.dest;
+        if (typeof dest === 'string') dest = await s.doc.getDestination(dest);
+        if (!Array.isArray(dest) || dest[0] == null) continue;
+        const from = typeof dest[0] === 'number' ? dest[0] : await s.doc.getPageIndex(dest[0]);
+        if (from >= 0 && from < s.numPages) out.push({ title: (it.title || '').trim() || 'Sin título', from });
+      }
+      out.sort((a, b) => a.from - b.from);
+      return out.filter((c, i) => i === 0 || c.from !== out[i - 1].from);
+    }
+
+    /** Rangos [from, to] según el modo por páginas o por índice. */
+    function plannedRanges() {
+      const n = src.numPages;
+      if (mode === 'paginas') {
+        const r = [];
+        for (let a = 0; a < n; a += every) r.push({ from: a, to: Math.min(n, a + every) - 1 });
+        return r;
+      }
+      const r = [];
+      if (chapters[0].from > 0) r.push({ from: 0, to: chapters[0].from - 1, title: 'Inicio' });
+      chapters.forEach((c, i) => r.push({ from: c.from, to: (chapters[i + 1]?.from ?? n) - 1, title: c.title }));
+      return r;
     }
 
     const maxBytes = () => {
@@ -93,6 +129,24 @@ export default {
     };
 
     async function calculate() {
+      if (mode !== 'peso') {
+        const ranges = plannedRanges();
+        const res = await runJob('Armando las partes…', async (b) => {
+          const lib = await libDoc(src);
+          const out = [];
+          for (let i = 0; i < ranges.length; i++) {
+            b.progress(i, ranges.length, `Parte ${i + 1} de ${ranges.length}`);
+            out.push({ ...ranges[i], bytes: await build(lib, ranges[i].from, ranges[i].to), tooBig: false });
+            await nextFrame();
+          }
+          return out;
+        });
+        if (!res) return;
+        parts = res;
+        draw();
+        shell.main.querySelector('.parts-holder')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        return;
+      }
       const max = maxBytes();
       if (!max) return showError(new UserError('Escribe un número de MB válido (por ejemplo 10).'));
       const res = await runJob('Calculando las partes…', async (b) => {
@@ -111,9 +165,12 @@ export default {
       const zipBlob = await runJob('Preparando el .zip…', async (b) => {
         const zip = new JSZip();
         const base = baseName(src.name);
+        const pad = String(parts.length).length;
         parts.forEach((p, i) => {
           b.progress(i, parts.length);
-          zip.file(`${base} (parte ${i + 1} de ${parts.length}).pdf`, p.bytes);
+          // Por capítulos, el nombre lleva el título (sin caracteres que los sistemas no aceptan en nombres de archivo).
+          const t = p.title && p.title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+          zip.file(t ? `${base} - ${String(i + 1).padStart(pad, '0')} ${t}.pdf` : `${base} (parte ${i + 1} de ${parts.length}).pdf`, p.bytes);
         });
         return zip.generateAsync({ type: 'blob', compression: 'STORE' });
       });
@@ -132,7 +189,7 @@ export default {
       accept: 'application/pdf,.pdf',
       multiple: false,
       title: 'Elige el PDF que quieres partir',
-      hint: 'Sirve cuando el correo no deja enviar un archivo tan pesado.',
+      hint: 'Por peso (cuando el correo no deja enviarlo), cada cierta cantidad de páginas o por capítulos.',
       filter: isPdf,
       onFiles: open,
     });
@@ -191,8 +248,52 @@ export default {
       return box;
     }
 
+    function modePicker() {
+      return choice(
+        [
+          { value: 'peso', label: 'Por peso', desc: 'Para enviarlo por correo' },
+          { value: 'paginas', label: 'Cada cierta cantidad de páginas', desc: 'Por ejemplo, de a 2 páginas' },
+          chapters?.length
+            ? { value: 'indice', label: 'Por capítulos', desc: `Según el índice del PDF (${plural(chapters.length, 'capítulo', 'capítulos')})` }
+            : null,
+        ].filter(Boolean),
+        mode,
+        (v) => {
+          mode = v;
+          parts = null;
+          draw();
+        },
+        { className: 'vertical size-choice' },
+      );
+    }
+
+    function everyPicker() {
+      const val = h('span', { class: 'stepper-val' }, String(every));
+      const info = h('p', { class: 'muted' });
+      const set = (v, init = false) => {
+        every = Math.max(1, Math.min(src.numPages, v));
+        val.textContent = String(every);
+        const n = Math.ceil(src.numPages / every);
+        info.textContent = `Quedan ${plural(n, 'parte', 'partes')}` + (src.numPages % every ? ` (la última con ${plural(src.numPages % every, 'página', 'páginas')})` : '') + '.';
+        if (parts && !init) {
+          parts = null;
+          shell.main.querySelector('.parts-holder')?.replaceChildren();
+          setButtons();
+        }
+      };
+      set(every, true);
+      return [
+        h('div', { class: 'option-group row-between' }, h('h3', {}, 'Páginas por parte'),
+          h('div', { class: 'stepper' }, h('button', { class: 'icon-btn', 'aria-label': 'Menos', onClick: () => set(every - 1) }, '−'), val, h('button', { class: 'icon-btn', 'aria-label': 'Más', onClick: () => set(every + 1) }, '+'))),
+        info,
+      ];
+    }
+
     function partsView() {
       const many = parts.length > 1;
+      if (!many && mode !== 'peso') {
+        return h('div', { class: 'notice ok' }, icon('check'), h('p', {}, h('strong', {}, 'Queda en una sola parte. '), 'Elige menos páginas por parte para partirlo.'));
+      }
       if (!many) {
         return h(
           'div',
@@ -215,7 +316,7 @@ export default {
               h(
                 'span',
                 { class: 'part-pages' },
-                h('strong', {}, `Parte ${i + 1}`),
+                h('strong', {}, p.title ? `${i + 1}. ${p.title}` : `Parte ${i + 1}`),
                 h('small', {}, p.from === p.to ? `página ${p.from + 1}` : `páginas ${p.from + 1} a ${p.to + 1}`),
               ),
               h('span', { class: 'part-size' }, formatSize(p.bytes.length)),
@@ -251,8 +352,9 @@ export default {
           'section',
           { class: 'work narrow' },
           fileCard(),
-          h('h3', {}, '¿Cuánto puede pesar cada parte?'),
-          ...sizePicker(),
+          h('h3', {}, '¿Cómo lo quieres partir?'),
+          modePicker(),
+          ...(mode === 'peso' ? [h('h3', {}, '¿Cuánto puede pesar cada parte?'), ...sizePicker()] : mode === 'paginas' ? everyPicker() : [h('p', { class: 'muted' }, 'Cada capítulo del índice queda en su propio PDF, con el título en el nombre.')]),
           h('div', { class: 'parts-holder' }, parts && partsView()),
         ),
       );
