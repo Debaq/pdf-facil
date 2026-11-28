@@ -47,6 +47,22 @@ export const forgetAllSignatures = () => {
   localStorage.removeItem(OLD_KEY);
 };
 
+// Firmas usadas en esta sesión aunque no se hayan guardado: se pueden volver a poner en cualquier página
+// (o en otro PDF) sin dibujarlas otra vez. Viven solo en memoria: al cerrar la app se olvidan.
+let session = [];
+/** Recuerda una firma usada (la más nueva primero, hasta MAX_SIGNATURES). */
+export function rememberSignature(data) {
+  session = [data, ...session.filter((d) => d !== data)].slice(0, MAX_SIGNATURES);
+}
+/** Firmas usadas en esta sesión que no están guardadas en el equipo. */
+export const sessionSignatures = () => {
+  const saved = new Set(readList().map((x) => x.data));
+  return session.filter((d) => !saved.has(d));
+};
+export const forgetSessionSignature = (data) => {
+  session = session.filter((d) => d !== data);
+};
+
 /** Recorta el canvas a lo dibujado (con un margen) y devuelve un PNG transparente. */
 function trimToPng(canvas) {
   const g = canvas.getContext('2d');
@@ -116,10 +132,43 @@ export function askSignature() {
     const full = matchMedia('(max-width: 760px), (max-height: 560px)').matches;
 
     // --- Dibujar
+    // Cada trazo se guarda (punto inicial + segmentos, en px del canvas) para poder deshacer el último
+    // y para rehacer el dibujo cuando el canvas cambia de tamaño (al girar el teléfono).
     const canvas = h('canvas', { class: 'sig-canvas', width: 1400, height: 480 });
     const g = canvas.getContext('2d');
+    let strokes = []; // { color, dot: { x, y, r }, segs: [[x1, y1, x2, y2, w], ...] }
+    let cur = null; // trazo en curso
+    let last = null;
+    const isEmpty = () => !strokes.length;
+
+    function paintDot(color, d) {
+      g.beginPath();
+      g.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      g.fillStyle = color;
+      g.fill();
+    }
+    function paintSeg(color, [x1, y1, x2, y2, w]) {
+      g.strokeStyle = color;
+      g.lineWidth = w;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+      g.stroke();
+    }
+    function redraw() {
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      for (const st of strokes) {
+        paintDot(st.color, st.dot);
+        for (const sg of st.segs) paintSeg(st.color, sg);
+      }
+      hint.hidden = !isEmpty();
+      updatePadBtns();
+    }
+
     // Pantalla completa: el canvas toma la forma del recuadro (si no, el trazo se vería estirado).
-    // Al girar el teléfono se rehace, conservando lo ya dibujado.
+    // Al girar el teléfono se rehace: lo dibujado se achica/agranda para caber, centrado.
     const fitCanvas = () => {
       const r = canvas.getBoundingClientRect();
       if (r.width < 50 || r.height < 50) return;
@@ -127,21 +176,17 @@ export function askSignature() {
       const w = Math.round(r.width * k);
       const hh = Math.round(r.height * k);
       if (Math.abs(w - canvas.width) < 2 && Math.abs(hh - canvas.height) < 2) return;
-      let old = null;
-      if (!empty) {
-        old = document.createElement('canvas');
-        old.width = canvas.width;
-        old.height = canvas.height;
-        old.getContext('2d').drawImage(canvas, 0, 0);
+      const f = Math.min(w / canvas.width, hh / canvas.height);
+      const ox = (w - canvas.width * f) / 2;
+      const oy = (hh - canvas.height * f) / 2;
+      for (const st of strokes) {
+        st.dot = { x: st.dot.x * f + ox, y: st.dot.y * f + oy, r: st.dot.r * f };
+        st.segs = st.segs.map(([x1, y1, x2, y2, sw]) => [x1 * f + ox, y1 * f + oy, x2 * f + ox, y2 * f + oy, sw * f]);
       }
       canvas.width = w;
       canvas.height = hh;
-      if (old) {
-        const f = Math.min(w / old.width, hh / old.height);
-        g.drawImage(old, (w - old.width * f) / 2, (hh - old.height * f) / 2, old.width * f, old.height * f);
-      }
+      redraw();
     };
-    let drawing = false, last = null, empty = true;
     // El grosor del trazo se pensó para el canvas de 1400 px mostrado a ~700 px (2 px por px de pantalla).
     const lineK = () => canvas.width / (canvas.clientWidth || canvas.width / 2) / 2;
     const pos = (e) => {
@@ -151,43 +196,45 @@ export function askSignature() {
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
-      drawing = true;
       last = pos(e);
-      g.beginPath();
-      g.arc(last.x, last.y, 2.5 * lineK(), 0, Math.PI * 2);
-      g.fillStyle = INKS[ink];
-      g.fill();
-      empty = false;
+      cur = { color: INKS[ink], dot: { x: last.x, y: last.y, r: 2.5 * lineK() }, segs: [] };
+      strokes.push(cur);
+      paintDot(cur.color, cur.dot);
       hint.hidden = true;
+      updatePadBtns();
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!drawing) return;
+      if (!cur) return;
       const p = pos(e);
-      g.strokeStyle = INKS[ink];
-      g.lineWidth = (e.pressure && e.pointerType === 'pen' ? 3 + e.pressure * 6 : 5.5) * lineK();
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.beginPath();
-      g.moveTo(last.x, last.y);
-      g.lineTo(p.x, p.y);
-      g.stroke();
+      const sg = [last.x, last.y, p.x, p.y, (e.pressure && e.pointerType === 'pen' ? 3 + e.pressure * 6 : 5.5) * lineK()];
+      cur.segs.push(sg);
+      paintSeg(cur.color, sg);
       last = p;
     });
-    const stop = () => (drawing = false);
+    const stop = () => (cur = null);
     canvas.addEventListener('pointerup', stop);
     canvas.addEventListener('pointercancel', stop);
     const hint = h('p', { class: 'sig-hint' }, full ? 'Firma aquí con el dedo' : 'Firma aquí con el mouse o con el dedo');
-    const clear = () => {
-      g.clearRect(0, 0, canvas.width, canvas.height);
-      empty = true;
-      hint.hidden = false;
+    const undoStroke = () => {
+      strokes.pop();
+      redraw();
     };
+    const clear = () => {
+      strokes = [];
+      redraw();
+    };
+    const undoBtn = h('button', { class: 'btn btn-soft btn-sm', title: 'Quita la última línea que dibujaste', onClick: undoStroke }, icon('deshacer'), 'Deshacer trazo');
+    const clearBtn = h('button', { class: 'btn btn-soft btn-sm', onClick: clear }, icon('borrar'), 'Borrar todo');
+    function updatePadBtns() {
+      undoBtn.disabled = clearBtn.disabled = isEmpty();
+    }
     const drawPane = h(
       'div',
       { class: 'sig-pane' },
       h('div', { class: 'sig-box' }, canvas, hint, h('span', { class: 'sig-line' })),
-      h('button', { class: 'btn btn-ghost', onClick: clear }, icon('borrar'), 'Borrar y empezar de nuevo'),
+      h('div', { class: 'sig-pad-actions' }, undoBtn, clearBtn),
     );
+    updatePadBtns();
     const rotateTip = full && h('p', { class: 'sig-rotate muted small' }, 'Consejo: gira el teléfono para tener más espacio.');
 
     // --- Subir foto
@@ -259,7 +306,7 @@ export function askSignature() {
             {
               class: 'btn btn-primary btn-lg',
               onClick: () => {
-                const data = mode === 'dibujar' ? (empty ? null : trimToPng(canvas)) : photoData;
+                const data = mode === 'dibujar' ? (isEmpty() ? null : trimToPng(canvas)) : photoData;
                 if (!data) return toast(mode === 'dibujar' ? 'Primero dibuja tu firma en el recuadro.' : 'Primero elige una foto de tu firma.', 'error');
                 if (remember.checked && !saveSignature(data)) toast(`Ya tienes ${MAX_SIGNATURES} firmas guardadas. Borra una para guardar esta.`, 'error');
                 finish(data);
@@ -272,6 +319,14 @@ export function askSignature() {
       ),
       { className: full ? 'modal-wide sig-full' : 'modal-wide' },
     );
+    // Ctrl+Z también deshace el último trazo mientras la ventana está abierta.
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && mode === 'dibujar') {
+        e.preventDefault();
+        undoStroke();
+      }
+    };
+    document.addEventListener('keydown', onKey);
     let ro = null;
     if (full) {
       ro = new ResizeObserver(() => fitCanvas());
@@ -282,6 +337,7 @@ export function askSignature() {
       if (!m.el.isConnected) {
         obs.disconnect();
         ro?.disconnect();
+        document.removeEventListener('keydown', onKey);
         if (!done) {
           done = true;
           resolve(null);

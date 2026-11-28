@@ -458,6 +458,12 @@ button { font: inherit; color: inherit; }
 .tool-btn:active { transform: scale(0.96); }
 .sig-tools { display: flex; align-items: center; gap: 6px; }
 .sig-mini { height: 40px; max-width: 140px; object-fit: contain; background: #fff; border-radius: 8px; padding: 2px 6px; box-shadow: var(--shadow); }
+/* Última firma: tocarla la vuelve a poner */
+.sig-again { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border: 2px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; font-weight: 700; font-size: 0.85rem; color: var(--tool); }
+.sig-again:hover { border-color: var(--tool); }
+.sig-again .sig-mini { box-shadow: none; }
+.saved-sub { margin: 4px 0 -4px; font-size: 1rem; }
+.saved-save { margin-top: 6px; width: 100%; }
 .edit-tip { display: flex; align-items: center; gap: 10px; }
 .edit-tip .tip { flex: 1; }
 .edit-tip.placing .tip { background: var(--tool); color: #fff; animation: pulse 1.6s infinite; }
@@ -496,6 +502,8 @@ button { font: inherit; color: inherit; }
 .sig-hint { position: absolute; inset: 0; display: grid; place-items: center; color: #b3a79d; font-size: 1.2rem; pointer-events: none; }
 .sig-line { position: absolute; left: 8%; right: 8%; bottom: 24%; border-bottom: 2px solid #e4d9cf; pointer-events: none; }
 .sig-row { display: flex; align-items: center; gap: 12px; }
+.sig-pad-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.sig-pad-actions .btn:disabled { opacity: 0.45; cursor: default; }
 .sig-photo-preview { width: 100%; min-height: 160px; display: grid; place-items: center; padding: 16px; border: 2px dashed #c9bcb1; border-radius: 16px; background: repeating-conic-gradient(#f4efe9 0 25%, #fff 0 50%) 50% / 20px 20px; text-align: center; }
 .sig-photo-preview img { max-width: 100%; max-height: 200px; }
 /* Celular: la ventana de firma a pantalla completa, con el recuadro lo más grande posible */
@@ -510,9 +518,10 @@ button { font: inherit; color: inherit; }
 .sig-full .check-row { font-size: 0.9rem; }
 .sig-full .result-actions { margin-top: 0; }
 .sig-full .sig-photo-preview { flex: 1; }
-/* "Borrar y empezar de nuevo" encima del recuadro, para no quitarle alto */
+/* Deshacer trazo / Borrar todo: encima del recuadro, para no quitarle alto */
 .sig-full .sig-pane { position: relative; }
-.sig-full .sig-pane > .btn-ghost { position: absolute; top: 6px; right: 6px; z-index: 1; min-height: 36px; padding: 4px 10px; font-size: 0.85rem; background: rgba(255, 255, 255, 0.92); box-shadow: var(--shadow); }
+.sig-full .sig-pad-actions { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.sig-full .sig-pad-actions .btn { min-height: 38px; padding: 4px 12px; font-size: 0.9rem; box-shadow: var(--shadow); }
 .sig-rotate { text-align: center; margin: 0; }
 @media (orientation: landscape) { .sig-rotate { display: none; } }
 /* Teléfono horizontal: poco alto. Pestañas, color y botones en filas compactas para dejarle el alto al recuadro */

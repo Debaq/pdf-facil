@@ -2,7 +2,7 @@
 // Todo se guarda solo en este equipo (localStorage).
 import { h, icon, toast } from './util.js';
 import { modal, choice } from './ui.js';
-import { askSignature, savedSignatures, deleteSignature, forgetAllSignatures, MAX_SIGNATURES } from './firma-pad.js';
+import { askSignature, savedSignatures, deleteSignature, forgetAllSignatures, saveSignature, sessionSignatures, forgetSessionSignature, MAX_SIGNATURES } from './firma-pad.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 /** Fecha chilena: 27-11-2026. */
@@ -120,42 +120,77 @@ function ask(build, className = '') {
   });
 }
 
-/** Elegir una de mis firmas guardadas (o crear una nueva). Resuelve con un dataURL PNG o null. */
+/**
+ * Elegir una firma: las usadas ahora (aunque no se hayan guardado) y las guardadas en el equipo, o crear una nueva.
+ * Resuelve con un dataURL PNG o null.
+ */
 export function pickSignature() {
-  if (!savedSignatures().length) return askSignature();
+  if (!savedSignatures().length && !sessionSignatures().length) return askSignature();
   return ask((finish) => {
-    const grid = h('div', { class: 'saved-grid' });
-    const note = h('p', { class: 'muted saved-note' });
-    const render = () => {
-      const list = savedSignatures();
-      note.textContent = `Guardadas en este equipo: ${list.length} de ${MAX_SIGNATURES}. No se envían a ningún lado.`;
-      grid.replaceChildren(
-        ...list.map((f, i) =>
-          h(
-            'div',
-            { class: 'saved-card' },
-            h('button', { class: 'saved-pick', title: `Usar la firma ${i + 1}`, onClick: () => finish(f.data) }, h('img', { src: f.data, alt: `Firma ${i + 1}` })),
-            h('button', { class: 'saved-del', title: 'Borrar esta firma guardada', 'aria-label': `Borrar la firma ${i + 1}`, onClick: () => { deleteSignature(f.id); toast('Firma borrada de este equipo.'); render(); } }, icon('borrar')),
-          ),
-        ),
-      );
-      if (!list.length) grid.append(h('p', { class: 'muted' }, 'No quedan firmas guardadas.'));
-    };
-    render();
-    return h(
-      'div',
-      { class: 'sig' },
-      h('h2', {}, 'Mis firmas'),
-      h('p', {}, 'Toca la que quieres usar.'),
-      grid,
-      note,
+    const body = h('div', { class: 'sig' });
+    const card = (data, title, del, extra) =>
       h(
         'div',
-        { class: 'result-actions' },
-        h('button', { class: 'btn btn-ghost', onClick: () => { forgetAllSignatures(); toast('Se borraron todas tus firmas guardadas.'); render(); } }, icon('borrar'), 'Borrar todas'),
-        h('button', { class: 'btn btn-soft btn-lg', onClick: async () => { const s = await askSignature(); if (s) finish(s); } }, icon('firma'), 'Hacer una firma nueva'),
-      ),
-    );
+        { class: 'saved-card' },
+        h('button', { class: 'saved-pick', title, onClick: () => finish(data) }, h('img', { src: data, alt: title })),
+        h('button', { class: 'saved-del', title: del.title, 'aria-label': del.title, onClick: del.run }, icon(del.icon)),
+        extra,
+      );
+    const render = () => {
+      const recent = sessionSignatures();
+      const list = savedSignatures();
+      const parts = [h('h2', {}, 'Mis firmas'), h('p', {}, 'Toca la que quieres usar.')];
+      if (recent.length) {
+        parts.push(
+          h('h3', { class: 'saved-sub' }, 'Usadas ahora (sin guardar)'),
+          h(
+            'div',
+            { class: 'saved-grid' },
+            ...recent.map((data, i) =>
+              card(
+                data,
+                `Usar esta firma`,
+                { title: 'Quitar de esta lista', icon: 'cerrar', run: () => { forgetSessionSignature(data); render(); } },
+                h('button', {
+                  class: 'btn btn-ghost btn-sm saved-save',
+                  onClick: () => {
+                    if (saveSignature(data)) toast('Firma guardada en este equipo.', 'ok');
+                    else toast(`Ya tienes ${MAX_SIGNATURES} firmas guardadas. Borra una para guardar esta.`, 'error');
+                    render();
+                  },
+                }, 'Guardar en este equipo'),
+              ),
+            ),
+          ),
+          h('p', { class: 'muted saved-note' }, 'Se olvidan al cerrar la app, salvo que las guardes.'),
+        );
+      }
+      if (list.length || !recent.length) {
+        if (recent.length) parts.push(h('h3', { class: 'saved-sub' }, 'Guardadas en este equipo'));
+        parts.push(
+          h(
+            'div',
+            { class: 'saved-grid' },
+            ...list.map((f, i) =>
+              card(f.data, `Usar la firma ${i + 1}`, { title: 'Borrar esta firma guardada', icon: 'borrar', run: () => { deleteSignature(f.id); toast('Firma borrada de este equipo.'); render(); } }),
+            ),
+            !list.length && h('p', { class: 'muted' }, 'No quedan firmas guardadas.'),
+          ),
+          h('p', { class: 'muted saved-note' }, `Guardadas en este equipo: ${list.length} de ${MAX_SIGNATURES}. No se envían a ningún lado.`),
+        );
+      }
+      parts.push(
+        h(
+          'div',
+          { class: 'result-actions' },
+          list.length > 0 && h('button', { class: 'btn btn-ghost', onClick: () => { forgetAllSignatures(); toast('Se borraron todas tus firmas guardadas.'); render(); } }, icon('borrar'), 'Borrar todas las guardadas'),
+          h('button', { class: 'btn btn-soft btn-lg', onClick: async () => { const s = await askSignature(); if (s) finish(s); } }, icon('firma'), 'Hacer una firma nueva'),
+        ),
+      );
+      body.replaceChildren(...parts);
+    };
+    render();
+    return body;
   }, 'modal-wide');
 }
 

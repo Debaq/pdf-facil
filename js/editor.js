@@ -3,7 +3,7 @@ import { h, icon, newId, baseName, toast, plural } from './util.js';
 import { openPdf, pdfBlob, libDoc, viewport1 } from './pdf.js';
 import { dropZone, runJob, finish, showError, tip } from './ui.js';
 import { createViewer, pointIn, toPdf } from './viewer.js';
-import { savedSignatures } from './firma-pad.js';
+import { savedSignatures, sessionSignatures, rememberSignature } from './firma-pad.js';
 import { pickSignature, pickStamp, fechaCL } from './sellos.js';
 import { loadDatos, listaDatos, editarDatos, borrarDatos, rutValido, AVISO_RUT } from './misdatos.js';
 
@@ -179,7 +179,12 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         const data = await pickSignature();
         asking = false;
         if (!data) return;
+        placeSignature(data);
+      }
+      /** Deja lista una firma para tocar la hoja donde va (también la de "Usar otra vez"). */
+      async function placeSignature(data) {
         lastSignature = data;
+        rememberSignature(data);
         const img = new Image();
         img.src = data;
         await img.decode();
@@ -253,11 +258,13 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
       );
       const sigTools = h('div', { class: 'sig-tools' });
       const refreshSigTools = () => {
-        const n = savedSignatures().length;
+        const n = savedSignatures().length + sessionSignatures().length;
         sigTools.replaceChildren(
           ...[
-            lastSignature && h('img', { src: lastSignature, alt: 'Última firma usada', class: 'sig-mini' }),
-            n > 0 && h('button', { class: 'btn btn-ghost btn-sm', onClick: () => startSignature() }, `Mis firmas guardadas (${n})`),
+            lastSignature &&
+              h('button', { class: 'sig-again', title: 'Poner esta firma otra vez (en esta u otra página)', onClick: () => placeSignature(lastSignature) },
+                h('img', { src: lastSignature, alt: 'Última firma usada', class: 'sig-mini' }), 'Usar otra vez'),
+            n > 0 && h('button', { class: 'btn btn-ghost btn-sm', onClick: () => startSignature() }, `Mis firmas (${n})`),
           ].filter(Boolean),
         );
       };
