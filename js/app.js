@@ -36,6 +36,7 @@ import voz from './tools/voz.js';
 import certificado from './tools/certificado.js';
 import ver from './tools/ver.js';
 import office from './tools/office.js';
+import lote from './tools/lote.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -46,7 +47,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado];
+const EXTRAS = [escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado, lote];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
@@ -83,6 +84,7 @@ const KEYWORDS = {
   texto: 'texto copiar word docx txt convertir a word sacar el texto pasar a word editar contenido copiar y pegar',
   certificado: 'certificado firma digital firma electronica avanzada p12 pfx token rut sello digital firmar con certificado firma avanzada validez legal notaria tramite',
   office: 'word excel docx xlsx documento planilla hoja de calculo convertir word pasar a pdf office libreoffice ods pasar word a pdf guardar como pdf',
+  lote: 'varios muchos todos a la vez lote masivo en grupo carpeta achicar varios numerar varios marca de agua varios contrasena varios',
   voz: 'voz leer en voz alta audio escuchar lector narrar hablar parlante oir dictar lectura',
 };
 const STOP = new Set('de quiero quieres necesito necesitas como puedo puedes hacer para por con sin una uno unos unas los las del que mi mis mi tu su este esta ese esa pdf archivo archivos documento documentos dos tres varios algo cosa favor'.split(' '));

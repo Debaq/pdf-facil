@@ -41,6 +41,48 @@ function placements(vp, w1, mode) {
   return out;
 }
 
+/** Pone la marca de agua de texto en todas las páginas de `src`. opt = { text, mode, color, strength }. Devuelve los bytes. */
+export async function marcaPdf(src, opt, onProgress) {
+  const out = await libDoc(src, { fresh: true });
+  const font = await out.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  let text = '';
+  for (const ch of opt.text.trim()) {
+    try {
+      font.encodeText(ch);
+      text += ch;
+    } catch {
+      text += '?';
+    }
+  }
+  const w1 = font.widthOfTextAtSize(text, 1);
+  const [r, g, bl] = COLORS[opt.color];
+  const rad = (ANGLE * Math.PI) / 180;
+  const d = { x: Math.cos(rad), y: -Math.sin(rad) }; // dirección del texto en pantalla (y hacia abajo)
+  const up = { x: -Math.sin(rad), y: -Math.cos(rad) }; // "hacia arriba" de las letras
+  for (let p = 1; p <= src.numPages; p++) {
+    onProgress?.(p - 1, src.numPages);
+    const vp = await viewport1(src, p);
+    const page = out.getPage(p - 1);
+    for (const pl of placements(vp, w1, opt.mode)) {
+      const tw = w1 * pl.size;
+      const sx = pl.cx - (d.x * tw) / 2 - (up.x * pl.size * CAP) / 2;
+      const sy = pl.cy - (d.y * tw) / 2 - (up.y * pl.size * CAP) / 2;
+      const a = toPdf(vp, sx, sy);
+      page.drawText(text, {
+        x: a.x,
+        y: a.y,
+        size: pl.size,
+        font,
+        color: PDFLib.rgb(r, g, bl),
+        opacity: OPACITY[opt.strength],
+        rotate: PDFLib.degrees(vp.rotation + ANGLE),
+      });
+    }
+  }
+  onProgress?.(1, 1, 'Guardando…');
+  return out.save();
+}
+
 export default {
   id: 'marca',
   title: 'Marca de agua',
@@ -97,46 +139,7 @@ export default {
 
     async function save() {
       if (!opt.text.trim()) return toast('Escribe el texto de la marca de agua.', 'error');
-      const bytes = await runJob('Poniendo la marca de agua…', async (b) => {
-        const out = await libDoc(src, { fresh: true });
-        const font = await out.embedFont(PDFLib.StandardFonts.HelveticaBold);
-        let text = '';
-        for (const ch of opt.text.trim()) {
-          try {
-            font.encodeText(ch);
-            text += ch;
-          } catch {
-            text += '?';
-          }
-        }
-        const w1 = font.widthOfTextAtSize(text, 1);
-        const [r, g, bl] = COLORS[opt.color];
-        const rad = (ANGLE * Math.PI) / 180;
-        const d = { x: Math.cos(rad), y: -Math.sin(rad) }; // dirección del texto en pantalla (y hacia abajo)
-        const up = { x: -Math.sin(rad), y: -Math.cos(rad) }; // "hacia arriba" de las letras
-        for (let p = 1; p <= src.numPages; p++) {
-          b.progress(p - 1, src.numPages);
-          const vp = await viewport1(src, p);
-          const page = out.getPage(p - 1);
-          for (const pl of placements(vp, w1, opt.mode)) {
-            const tw = w1 * pl.size;
-            const sx = pl.cx - (d.x * tw) / 2 - (up.x * pl.size * CAP) / 2;
-            const sy = pl.cy - (d.y * tw) / 2 - (up.y * pl.size * CAP) / 2;
-            const a = toPdf(vp, sx, sy);
-            page.drawText(text, {
-              x: a.x,
-              y: a.y,
-              size: pl.size,
-              font,
-              color: PDFLib.rgb(r, g, bl),
-              opacity: OPACITY[opt.strength],
-              rotate: PDFLib.degrees(vp.rotation + ANGLE),
-            });
-          }
-        }
-        b.progress(1, 1, 'Guardando…');
-        return out.save();
-      });
+      const bytes = await runJob('Poniendo la marca de agua…', (b) => marcaPdf(src, opt, (d, t, msg) => b.progress(d, t, msg)));
       if (!bytes) return;
       shell.setStep(3);
       finish({ blob: pdfBlob(bytes), name: `${baseName(src.name)} (con marca de agua).pdf`, onMore: () => shell.setStep(2), onMenu: ctx.goMenu });

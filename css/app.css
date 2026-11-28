@@ -1484,3 +1484,38 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .qr-prev { min-height: 160px; }
   .qr-prev img { width: min(200px, 100%); }
 }
+
+/* Varios PDF a la vez */
+.lote-grid { display: grid; grid-template-columns: 1fr; gap: 24px; align-items: start; }
+.lote-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.lote-col > .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.lote-list { display: flex; flex-direction: column; gap: 10px; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+.lote-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); }
+.lote-row.bad { background: #fff6e0; }
+.lote-thumb { width: 44px; height: 58px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; }
+.lote-thumb canvas { max-width: 100%; max-height: 100%; }
+.lote-thumb .locked-thumb { display: grid; place-items: center; width: 100%; height: 100%; color: var(--warn); }
+.lote-info { flex: 1; min-width: 0; }
+.lote-row .icon-btn { flex: none; }
+.lote-opts { display: flex; flex-direction: column; gap: 12px; }
+.lote-opts h3 { font-size: 1.05rem; margin-top: 6px; }
+.lote-summary { width: 100%; text-align: left; }
+.lote-count { font-weight: 800; margin-bottom: 8px; text-align: center; }
+.lote-summary ul { list-style: none; margin: 0; padding: 0; max-height: 38vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.lote-summary li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+.lote-summary li > .ico { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+.lote-summary li.ok > .ico { color: var(--ok); }
+.lote-summary li.same > .ico, .lote-summary li.bad > .ico { color: var(--warn); }
+.lote-summary li span { min-width: 0; display: flex; flex-direction: column; }
+.lote-summary li strong { font-size: 0.92rem; overflow-wrap: anywhere; }
+.lote-summary li small { color: var(--muted); font-size: 0.85rem; }
+@media (min-width: 900px) {
+  .lote-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lote-list { max-height: 60vh; }
+}
+@media (max-width: 600px) {
+  .lote-grid { gap: 16px; }
+  .lote-row { padding: 8px 10px; gap: 10px; }
+  .lote-list { max-height: 32vh; }
+  .lote-go { font-size: 1rem; }
+}

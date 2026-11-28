@@ -9,6 +9,43 @@ const SIZES = { chico: 9, normal: 11, grande: 14 };
 const BASELINE = 0.946;
 const CAP = 0.72;
 
+const FORMATS = {
+  n: (n) => `${n}`,
+  pagina: (n) => `Página ${n}`,
+  nde: (n, t) => `${n} de ${t}`,
+  paginade: (n, t) => `Página ${n} de ${t}`,
+};
+/** Texto del número para la página p (opt = { format, start, skipFirst }), o null si no lleva. */
+export function numLabel(opt, numPages, p) {
+  if (opt.skipFirst && p === 1) return null;
+  const idx = p - (opt.skipFirst ? 2 : 1);
+  const total = opt.start + numPages - (opt.skipFirst ? 1 : 0) - 1;
+  return FORMATS[opt.format](opt.start + idx, total);
+}
+const margin = (vp) => Math.max(14, Math.min(34, 0.05 * Math.min(vp.width, vp.height)));
+
+/** Pone el número en cada página de `src`. opt = { pos, format, size, start, skipFirst }. Devuelve los bytes del PDF nuevo. */
+export async function numerarPdf(src, opt, onProgress) {
+  const out = await libDoc(src, { fresh: true });
+  const font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
+  const size = SIZES[opt.size];
+  const [v, hz] = opt.pos.split('-');
+  for (let p = 1; p <= src.numPages; p++) {
+    onProgress?.(p - 1, src.numPages);
+    const text = numLabel(opt, src.numPages, p);
+    if (!text) continue;
+    const vp = await viewport1(src, p);
+    const m = margin(vp);
+    const tw = font.widthOfTextAtSize(text, size);
+    const X = hz === 'izq' ? m : hz === 'der' ? vp.width - m - tw : (vp.width - tw) / 2;
+    const Y = v === 'arriba' ? m + size * CAP : vp.height - m;
+    const a = toPdf(vp, X, Y);
+    out.getPage(p - 1).drawText(text, { x: a.x, y: a.y, size, font, color: PDFLib.rgb(0.2, 0.2, 0.2), rotate: PDFLib.degrees(vp.rotation) });
+  }
+  onProgress?.(1, 1, 'Guardando…');
+  return out.save();
+}
+
 export default {
   id: 'numerar',
   title: 'Numerar páginas',
@@ -23,20 +60,7 @@ export default {
     const opt = { pos: 'abajo-centro', format: 'n', size: 'normal', start: 1, skipFirst: false };
     const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 
-    const FORMATS = {
-      n: (n) => `${n}`,
-      pagina: (n) => `Página ${n}`,
-      nde: (n, t) => `${n} de ${t}`,
-      paginade: (n, t) => `Página ${n} de ${t}`,
-    };
-    /** Texto del número para la página p, o null si no lleva. */
-    const label = (p) => {
-      if (opt.skipFirst && p === 1) return null;
-      const idx = p - (opt.skipFirst ? 2 : 1);
-      const total = opt.start + src.numPages - (opt.skipFirst ? 1 : 0) - 1;
-      return FORMATS[opt.format](opt.start + idx, total);
-    };
-    const margin = (vp) => Math.max(14, Math.min(34, 0.05 * Math.min(vp.width, vp.height)));
+    const label = (p) => numLabel(opt, src.numPages, p);
 
     async function open(files) {
       const s = await runJob('Abriendo…', async () => {
@@ -75,26 +99,7 @@ export default {
     }
 
     async function save() {
-      const bytes = await runJob('Numerando…', async (b) => {
-        const out = await libDoc(src, { fresh: true });
-        const font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
-        const size = SIZES[opt.size];
-        const [v, hz] = opt.pos.split('-');
-        for (let p = 1; p <= src.numPages; p++) {
-          b.progress(p - 1, src.numPages);
-          const text = label(p);
-          if (!text) continue;
-          const vp = await viewport1(src, p);
-          const m = margin(vp);
-          const tw = font.widthOfTextAtSize(text, size);
-          const X = hz === 'izq' ? m : hz === 'der' ? vp.width - m - tw : (vp.width - tw) / 2;
-          const Y = v === 'arriba' ? m + size * CAP : vp.height - m;
-          const a = toPdf(vp, X, Y);
-          out.getPage(p - 1).drawText(text, { x: a.x, y: a.y, size, font, color: PDFLib.rgb(0.2, 0.2, 0.2), rotate: PDFLib.degrees(vp.rotation) });
-        }
-        b.progress(1, 1, 'Guardando…');
-        return out.save();
-      });
+      const bytes = await runJob('Numerando…', (b) => numerarPdf(src, opt, (d, t, msg) => b.progress(d, t, msg)));
       if (!bytes) return;
       shell.setStep(3);
       finish({ blob: pdfBlob(bytes), name: `${baseName(src.name)} (numerado).pdf`, onMore: () => shell.setStep(2), onMenu: ctx.goMenu });

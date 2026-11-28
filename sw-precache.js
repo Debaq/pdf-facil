@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '7f2d2baa04f6';
+self.PRECACHE_VERSION = '94907b2cbeb5';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -41,6 +41,7 @@ self.PRECACHE = [
   'js/tools/indice.js',
   'js/tools/juntar.js',
   'js/tools/limpiar.js',
+  'js/tools/lote.js',
   'js/tools/marca.js',
   'js/tools/numerar.js',
   'js/tools/nup.js',
