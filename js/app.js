@@ -60,7 +60,7 @@ const KEYWORDS = {
   pdfafoto: 'pdf a foto imagen jpg png guardar como imagen convertir exportar',
   achicar: 'achicar mas chico pesa mucho pesado comprimir reducir peso tamano liviano grande correo enviar',
   firmar: 'firma firmar firmo garabato rubrica autografo sello',
-  escribir: 'escribir texto agregar escribir encima rellenar llenar completar anotar cuadro mis datos nombre rut direccion telefono correo deshacer',
+  escribir: 'escribir texto agregar escribir encima rellenar llenar completar anotar cuadro mis datos nombre rut direccion telefono correo deshacer logo imagen foto qr codigo qr enlace insertar imagen timbre',
   numerar: 'numerar numeros numero de pagina paginar enumerar foliar',
   marca: 'marca de agua sello borrador confidencial logo texto de fondo',
   ocr: 'texto copiar word buscar buscable reconocer leer letras ocr seleccionar escaneado',
