@@ -465,6 +465,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
           edit.textContent = it.text;
           edit.addEventListener('input', () => {
             it.text = edit.innerText.replace(/\n$/, '');
+            updateSaveState();
             clearTimeout(textTimer);
             textTimer = setTimeout(commit, 800);
           });
@@ -602,16 +603,24 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         refreshSigTools();
         renderLayer();
         viewer?.refreshBadges();
-        const n = items.filter(hasContent).length;
         // En el celular el Deshacer también va en la barra de abajo, siempre a mano.
         const actU = h('button', { class: 'btn btn-soft btn-sm act-undo', 'data-act': 'deshacer-bar', 'aria-label': 'Deshacer', disabled: !undoStack.length, onClick: undo }, icon('deshacer'), h('span', { class: 'lbl' }, 'Deshacer'));
         const actR = h('button', { class: 'btn btn-soft btn-sm act-undo', 'data-act': 'rehacer-bar', 'aria-label': 'Rehacer', disabled: !redoStack.length, onClick: redo }, icon('deshacer'), h('span', { class: 'lbl' }, 'Rehacer'));
         actR.querySelector('.ico')?.classList.add('flip');
         shell.setActions(
           h('div', { class: 'act-undo-row' }, actU, actR),
-          h('p', { class: 'action-info' }, n ? `${plural(n, 'cosa agregada', 'cosas agregadas')}` : 'Aún no agregas nada'),
-          h('button', { class: 'btn btn-primary btn-lg', disabled: !n, onClick: save }, icon('descargar'), 'Guardar y descargar'),
+          actInfo,
+          saveBtn,
         );
+        updateSaveState();
+      }
+      // Botón Guardar y contador: se actualizan también mientras se escribe (sin redibujar la barra).
+      const actInfo = h('p', { class: 'action-info' });
+      const saveBtn = h('button', { class: 'btn btn-primary btn-lg', onClick: () => save() }, icon('descargar'), 'Guardar y descargar');
+      function updateSaveState() {
+        const n = items.filter(hasContent).length;
+        actInfo.textContent = n ? plural(n, 'cosa agregada', 'cosas agregadas') : 'Aún no agregas nada';
+        saveBtn.disabled = !n;
       }
 
       // ---------- Guardar ----------
@@ -723,7 +732,7 @@ export function editorTool({ id, title, desc, iconName, color, start }) {
         viewer.layer.addEventListener('pointerdown', onLayerDown);
         viewer.layer.classList.add('free'); // los botones de cada elemento pueden salirse de la hoja
         shell.main.replaceChildren(
-          h('section', { class: 'work' }, h('div', { class: 'edit-head' }, toolbar, sigTools), datosStrip, tipBox, viewer.el),
+          h('section', { class: 'work fill-screen' }, h('div', { class: 'edit-head' }, toolbar, sigTools), datosStrip, tipBox, viewer.el),
         );
         refresh();
       }

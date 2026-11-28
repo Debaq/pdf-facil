@@ -2,7 +2,7 @@
 // La lista de archivos y la versión salen de sw-precache.js (lo genera scripts/precache.mjs).
 // La versión va aquí mismo (no solo en sw-precache.js): el navegador compara sw.js byte a byte
 // para saber si hay una versión nueva. La reescribe scripts/precache.mjs.
-const VERSION = '072cf4197417'; // VERSION
+const VERSION = '3a8e9512ba03'; // VERSION
 importScripts(`sw-precache.js?v=${VERSION}`);
 
 const CACHE = `pdf-facil-${VERSION}`;

@@ -27,7 +27,7 @@ export function createViewer(src, { onPage, badge, compact = false, pan = false 
   const zoomOut = h('button', { class: 'icon-btn', title: 'Alejar', 'aria-label': 'Alejar', onClick: () => zoomAround(zoom / STEP) }, icon('menos'));
   const zoomIn = h('button', { class: 'icon-btn', title: 'Acercar', 'aria-label': 'Acercar', onClick: () => zoomAround(zoom * STEP) }, icon('mas'));
   const zoomPct = h('span', { class: 'zoom-pct', 'aria-live': 'polite' }, '100 %');
-  const fitBtn = h('button', { class: 'btn btn-soft btn-sm zoom-fit', hidden: true, onClick: () => zoomAround(1) }, 'Ver la hoja entera');
+  const fitBtn = h('button', { class: 'btn btn-soft btn-sm zoom-fit', hidden: true, title: 'Ver la hoja entera', onClick: () => zoomAround(1) }, icon('achicar'), h('span', { class: 'lbl' }, 'Ver la hoja entera'));
   const hint = h('span', { class: 'zoom-hint' }, pan ? '' : 'Con dos dedos: acercar y mover la hoja');
   const bar = h(
     'div',
@@ -83,8 +83,17 @@ export function createViewer(src, { onPage, badge, compact = false, pan = false 
     });
   }
 
+  // Modo "pantalla fija" (celular vertical en Firmar, Escribir, Tapar, Recortar): el CSS le da al recuadro de la
+  // hoja todo el alto libre y marca --fill: 1. La hoja entera tiene que caber en ese recuadro.
+  const fillMode = () => getComputedStyle(stageWrap).getPropertyValue('--fill').trim() === '1';
+
   /** Escala con la que la hoja entera entra en pantalla. En celular/tablet manda el ancho. */
   function fitScale(vp) {
+    if (fillMode()) {
+      const w = Math.max(150, stageWrap.clientWidth - 14);
+      const hh = Math.max(150, stageWrap.clientHeight - 14);
+      return Math.min(w / vp.width, hh / vp.height, 2.5);
+    }
     const availW = Math.max(200, stageCol.clientWidth - 12);
     let availH;
     if (window.innerWidth <= 860) {
@@ -105,7 +114,7 @@ export function createViewer(src, { onPage, badge, compact = false, pan = false 
     v.page = n;
     items.forEach((it, i) => it.classList.toggle('active', i === n - 1));
     if (!keep) items[n - 1]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    pageInfo.textContent = `Página ${n} de ${src.numPages}`;
+    pageInfo.replaceChildren(h('span', { class: 'pi-long' }, 'Página '), `${n} de ${src.numPages}`);
     prevBtn.disabled = n <= 1;
     nextBtn.disabled = n >= src.numPages;
     const vp = await viewport1(src, n);
@@ -124,7 +133,7 @@ export function createViewer(src, { onPage, badge, compact = false, pan = false 
     const zoomed = zoom > 1.001;
     stageWrap.classList.toggle('zoomed', zoomed);
     // Con zoom, la hoja se mueve dentro de un recuadro del tamaño que tenía entera.
-    stageWrap.style.height = zoomed ? `${Math.round(vp.height * fit) + 16}px` : '';
+    stageWrap.style.height = zoomed && !fillMode() ? `${Math.round(vp.height * fit) + 16}px` : '';
     if (!keep) stageWrap.scrollTop = 0;
     fitBtn.hidden = !zoomed;
     zoomOut.disabled = !zoomed;
@@ -305,15 +314,17 @@ export function createViewer(src, { onPage, badge, compact = false, pan = false 
 
   // ---------- Tamaño de la ventana ----------
   let resizeTimer;
-  let lastW = 0;
+  let lastSize = '';
   const ro = new ResizeObserver(() => {
-    const w = stageCol.clientWidth;
-    if (w === lastW) return;
-    lastW = w;
+    // Sin pantalla fija solo importa el ancho (el alto cambia con el zoom). Con pantalla fija, también el alto.
+    const size = fillMode() ? `${stageWrap.clientWidth}x${stageWrap.clientHeight}` : String(stageCol.clientWidth);
+    if (size === lastSize) return;
+    lastSize = size;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => el.isConnected && v.vp && goTo(v.page, { keep: true }), 200);
   });
   ro.observe(stageCol);
+  ro.observe(stageWrap);
 
   // Primera página cuando el visor ya está en pantalla (para medir el ancho).
   requestAnimationFrame(() => requestAnimationFrame(() => goTo(1)));

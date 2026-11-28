@@ -385,7 +385,7 @@ button { font: inherit; color: inherit; }
 .stage-wrap { width: 100%; display: flex; padding: 4px; }
 /* Mientras dura el gesto la hoja se agranda con CSS: se recorta al recuadro, porque si se sale por el costado
    el Chrome del celular "aleja" la página entera para mostrarla y todo se mueve */
-.stage-wrap.gesturing { overflow: clip; }
+.stage-wrap.gesturing:not(.zoomed) { overflow: clip; }
 /* margin: auto centra la hoja, y cuando es más ancha que el recuadro (con zoom) no corta el lado izquierdo */
 .stage { position: relative; flex: none; margin: auto; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.12), 0 12px 40px rgba(60,35,20,.14); }
 .stage-wrap.zoomed { overflow: auto; overscroll-behavior: contain; padding: 8px; background: #e6ddd4; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
@@ -1429,4 +1429,48 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
 /* iPhone: Safari hace zoom (y la página queda más ancha que la pantalla) al tocar un campo con letra menor a 16 px */
 @media (pointer: coarse) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, [contenteditable] { font-size: max(16px, 1em); }
+}
+
+/* ---------- Celular vertical: pantalla fija en Firmar, Escribir, Tapar y Recortar ----------
+   La página no se desplaza: arriba el título y las herramientas, al medio la hoja usando todo el alto libre
+   (se acerca y se mueve con dos dedos) y abajo una sola fila de botones. Así no hay que subir y bajar. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .tool:has(.fill-screen) { height: 100dvh; min-height: 0; overflow: hidden; }
+  .tool:has(.fill-screen) .topbar { position: static; padding-top: 6px; padding-bottom: 6px; }
+  .tool:has(.fill-screen) .steps { display: none; }
+  .tool:has(.fill-screen) .tool-main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px; overflow: hidden; }
+  .tool:has(.fill-screen) .actionbar { position: static; animation: none; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+  .tool:has(.fill-screen) .actionbar-inner { flex-wrap: nowrap; gap: 8px; }
+  .tool:has(.fill-screen) .actionbar-inner > .btn { flex: 1 1 auto; width: auto; }
+  .tool:has(.fill-screen) .action-info { display: none; }
+  .tool:has(.fill-screen) .act-undo-row { display: flex; gap: 8px; flex: none; }
+  .tool:has(.fill-screen) .act-undo-row .btn { min-height: 44px; padding: 0 12px; }
+  .tool:has(.fill-screen) .act-undo-row .btn .lbl { display: none; }
+
+  .fill-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .fill-screen .viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+  .fill-screen .strip { display: none; }
+  .fill-screen .stage-col { flex: 1; min-height: 0; width: 100%; gap: 4px; }
+  .fill-screen .stage-wrap { --fill: 1; flex: 1; min-height: 0; height: auto; overflow: auto; overscroll-behavior: contain; padding: 6px; background: #e6ddd4; border-radius: 12px; }
+  .fill-screen .stage-bar { flex-wrap: nowrap; gap: 6px; }
+  .fill-screen .stage-bar .icon-btn { width: 38px; height: 38px; }
+  .fill-screen .zoom-hint, .fill-screen .pi-long, .fill-screen .zoom-fit .lbl { display: none; }
+  .fill-screen .zoom-fit { min-height: 38px; padding: 0 10px; }
+  .fill-screen .zoom-pct { min-width: 2.8em; }
+
+  /* Editor (Firmar / Escribir) */
+  .fill-screen .edit-head { gap: 6px; flex: none; }
+  .fill-screen .edit-toolbar { padding-bottom: 2px; }
+  .fill-screen .tool-btn { padding: 4px 6px; }
+  .fill-screen .edit-tip { flex: none; gap: 6px; }
+  .fill-screen .edit-tip .tip { padding: 5px 10px; font-size: 0.85rem; line-height: 1.3; }
+  .fill-screen .edit-tip .tip .ico { width: 20px; height: 20px; }
+  .fill-screen .edit-tip .btn { min-height: 36px; padding: 0 12px; }
+  .fill-screen .md-strip { flex: none; }
+  .fill-screen .edit-toolbar .undo-group { display: none; } /* Deshacer/Rehacer ya están en la barra de abajo */
+
+  /* Tapar / Recortar: la hoja arriba y las opciones abajo, en un recuadro que se desplaza solo */
+  .split.fill-screen { display: flex; align-items: stretch; gap: 8px; }
+  .split.fill-screen > .viewer { order: 1; }
+  .split.fill-screen > .side-panel { order: 2; flex: 0 1 auto; max-height: 32%; overflow-y: auto; overscroll-behavior: contain; position: static; padding: 10px 12px; gap: 10px; }
 }

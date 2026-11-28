@@ -202,7 +202,7 @@ export default {
           )),
         h('button', { class: 'btn btn-ghost', onClick: () => { src = null; draw(); } }, 'Usar otro PDF'),
       );
-      shell.main.replaceChildren(h('section', { class: 'split hoja-primero' }, panel, viewer.el));
+      shell.main.replaceChildren(h('section', { class: 'split hoja-primero fill-screen' }, panel, viewer.el));
       refresh();
     }
 

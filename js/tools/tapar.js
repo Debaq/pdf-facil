@@ -223,7 +223,7 @@ export default {
         h('div', { class: 'notice' }, icon('aviso'), h('p', {}, 'Las páginas donde tapes algo quedan como imagen, para que el dato desaparezca de verdad. Las demás no cambian.')),
         h('button', { class: 'btn btn-ghost', onClick: () => { src = null; draw(); } }, 'Usar otro PDF'),
       );
-      shell.main.replaceChildren(h('section', { class: 'split hoja-primero' }, panel, viewer.el));
+      shell.main.replaceChildren(h('section', { class: 'split hoja-primero fill-screen' }, panel, viewer.el));
       refresh();
     }
 
