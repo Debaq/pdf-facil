@@ -66,6 +66,33 @@ async function buildPages(src, step, onP) {
   return out.save();
 }
 
+/** Achica las fotos de `src` con un nivel ('poco' | 'medio' | 'mucho'). Devuelve los bytes. */
+export async function achicarImagenes(src, level, onProgress) {
+  const lib = await libDoc(src, { fresh: true });
+  await compressImages(lib, level, (d, t) => onProgress?.(d, t, `Foto ${d + 1} de ${t}`));
+  onProgress?.(1, 1, 'Guardando…');
+  return lib.save({ useObjectStreams: true });
+}
+
+/** Convierte cada página de `src` en una foto liviana ('poco' | 'medio' | 'mucho'). Devuelve los bytes. */
+export async function achicarPaginas(src, level, onProgress) {
+  const { dpi, q } = PAGE_LEVELS[level];
+  const out = await PDFLib.PDFDocument.create();
+  for (let i = 1; i <= src.numPages; i++) {
+    onProgress?.(i - 1, src.numPages, `Página ${i} de ${src.numPages}`);
+    const size = await pageSize(src, i);
+    const canvas = await renderPage(src, i, { scale: dpi / 72, maxPixels: 12e6 });
+    const jpg = await canvasToBlob(canvas, 'image/jpeg', q);
+    const emb = await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+    out.addPage([size.width, size.height]).drawImage(emb, { x: 0, y: 0, width: size.width, height: size.height });
+    canvas.width = canvas.height = 0;
+    await nextFrame();
+  }
+  onProgress?.(1, 1, 'Guardando…');
+  out.setProducer('PDF Fácil');
+  return out.save();
+}
+
 /** Prueba escalones hasta quedarse con el de mejor calidad que pesa <= limit. { ok, bytes (el mejor o el más chico) } */
 async function searchTarget(src, kind, limit, b) {
   const ladder = kind === 'imagenes' ? IMG_LADDER : PAGE_LADDER;
@@ -134,32 +161,8 @@ export default {
 
     async function go() {
       let bytes;
-      if (mode === 'imagenes') {
-        bytes = await runJob('Achicando las fotos del PDF…', async (b) => {
-          const lib = await libDoc(src, { fresh: true });
-          await compressImages(lib, level, (d, t) => b.progress(d, t, `Foto ${d + 1} de ${t}`));
-          b.progress(1, 1, 'Guardando…');
-          return lib.save({ useObjectStreams: true });
-        });
-      } else {
-        const { dpi, q } = PAGE_LEVELS[level];
-        bytes = await runJob('Achicando tu PDF…', async (b) => {
-          const out = await PDFLib.PDFDocument.create();
-          for (let i = 1; i <= src.numPages; i++) {
-            b.progress(i - 1, src.numPages, `Página ${i} de ${src.numPages}`);
-            const size = await pageSize(src, i);
-            const canvas = await renderPage(src, i, { scale: dpi / 72, maxPixels: 12e6 });
-            const jpg = await canvasToBlob(canvas, 'image/jpeg', q);
-            const emb = await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
-            out.addPage([size.width, size.height]).drawImage(emb, { x: 0, y: 0, width: size.width, height: size.height });
-            canvas.width = canvas.height = 0;
-            await nextFrame();
-          }
-          b.progress(1, 1, 'Guardando…');
-          out.setProducer('PDF Fácil');
-          return out.save();
-        });
-      }
+      if (mode === 'imagenes') bytes = await runJob('Achicando las fotos del PDF…', (b) => achicarImagenes(src, level, (d, t, msg) => b.progress(d, t, msg)));
+      else bytes = await runJob('Achicando tu PDF…', (b) => achicarPaginas(src, level, (d, t, msg) => b.progress(d, t, msg)));
       if (!bytes) return;
 
       const saved = 1 - bytes.length / src.size;
