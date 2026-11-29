@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '47030f3260ce';
+self.PRECACHE_VERSION = 'f80cb4b42a78';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -41,6 +41,7 @@ self.PRECACHE = [
   'js/tools/igualar.js',
   'js/tools/indice.js',
   'js/tools/juntar.js',
+  'js/tools/leerqr.js',
   'js/tools/limpiar.js',
   'js/tools/lote.js',
   'js/tools/marca.js',
@@ -71,6 +72,7 @@ self.PRECACHE = [
   'vendor/forge/forge.min.js',
   'vendor/icc/LEEME.txt',
   'vendor/icc/sRGB2014.icc',
+  'vendor/jsqr/jsQR.js',
   'vendor/jszip.min.js',
   'vendor/office/docx-preview.min.js',
   'vendor/office/xlsx.core.min.js',
