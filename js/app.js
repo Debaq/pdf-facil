@@ -89,7 +89,7 @@ const KEYWORDS = {
   certificado: 'certificado firma digital firma electronica avanzada p12 pfx token rut sello digital firmar con certificado firma avanzada validez legal notaria tramite',
   verificar: 'verificar validar revisar firma digital firmado certificado autenticidad es valido firma electronica avanzada fea comprobar firmas quien firmo',
   office: 'word excel docx xlsx documento planilla hoja de calculo convertir word pasar a pdf office libreoffice ods pasar word a pdf guardar como pdf',
-  qr: 'qr codigo qr crear qr generar qr tarjeta de presentacion tarjeta de visita contacto vcard wifi clave wifi red whatsapp enlace link compartir informacion escanear codigo',
+  qr: 'qr codigo qr crear qr generar qr cartel afiche letrero ubicacion mapa direccion evento calendario logo color tarjeta de presentacion tarjeta de visita contacto vcard wifi clave wifi red whatsapp enlace link compartir informacion escanear codigo',
   lote: 'varios muchos todos a la vez lote masivo en grupo carpeta achicar varios numerar varios marca de agua varios contrasena varios',
   voz: 'voz leer en voz alta audio escuchar lector narrar hablar parlante oir dictar lectura',
 };

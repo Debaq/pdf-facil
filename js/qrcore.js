@@ -25,8 +25,12 @@ export function matrix(lib, text, ecc = 'M') {
   return m;
 }
 
-/** Canvas con el QR (margen blanco de 4 módulos) y, si hay, el texto debajo. */
-export function qrCanvas(mat, label, size = 1000) {
+/**
+ * Canvas con el QR (margen blanco de 4 módulos) y, si hay, el texto debajo.
+ * opts.color: color de los módulos (oscuro, para que se lea). opts.logo: imagen ya cargada (img o ImageBitmap)
+ * que se pone al centro sobre un recuadro blanco; usar con matriz de corrección 'H'.
+ */
+export function qrCanvas(mat, label, size = 1000, { color = '#000', logo = null } = {}) {
   const n = mat.length;
   const quiet = 4;
   const px = Math.max(2, Math.floor(size / (n + 2 * quiet)));
@@ -40,9 +44,22 @@ export function qrCanvas(mat, label, size = 1000) {
   const g = c.getContext('2d');
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#000';
+  g.fillStyle = color;
   for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (mat[r][q]) g.fillRect((q + quiet) * px, (r + quiet) * px, px, px);
+  if (logo) {
+    const box = logoBox(quiet * px, n * px);
+    g.fillStyle = '#fff';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(box.bx, box.by, box.bs, box.bs, box.bs * 0.12);
+    else g.rect(box.bx, box.by, box.bs, box.bs);
+    g.fill();
+    const k = Math.min(box.is / logo.width, box.is / logo.height);
+    const w = logo.width * k;
+    const hh = logo.height * k;
+    g.drawImage(logo, box.cx - w / 2, box.cy - hh / 2, w, hh);
+  }
   if (lines.length) {
+    g.fillStyle = '#111';
     g.font = `600 ${fs}px system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'top';
@@ -67,11 +84,28 @@ function wrapCanvas(text, maxW, fs) {
   return out.slice(0, 2);
 }
 
-/** Dibuja el QR en una página del PDF como rectángulos (vectorial: nítido a cualquier tamaño). */
-export function drawQrPdf(page, mat, x, y, size) {
+/** Recuadro del logo al centro del QR: fondo blanco del 26 % del lado y logo del 21 %. (x0, lado) del área de módulos. */
+function logoBox(x0, side) {
+  const bs = side * 0.26;
+  return { bx: x0 + (side - bs) / 2, by: x0 + (side - bs) / 2, bs, is: side * 0.21, cx: x0 + side / 2, cy: x0 + side / 2 };
+}
+
+/** Pone un logo (imagen ya incrustada con pdf-lib) al centro de un QR dibujado con drawQrPdf en (x, y, size). */
+export function drawLogoPdf(page, image, x, y, size) {
+  const bs = size * 0.26;
+  const is = size * 0.21;
+  page.drawRectangle({ x: x + (size - bs) / 2, y: y + (size - bs) / 2, width: bs, height: bs, color: PDFLib.rgb(1, 1, 1) });
+  const k = Math.min(is / image.width, is / image.height);
+  const w = image.width * k;
+  const hh = image.height * k;
+  page.drawImage(image, { x: x + (size - w) / 2, y: y + (size - hh) / 2, width: w, height: hh });
+}
+
+/** Dibuja el QR en una página del PDF como rectángulos (vectorial: nítido a cualquier tamaño). `color`: PDFLib.rgb. */
+export function drawQrPdf(page, mat, x, y, size, color = null) {
   const n = mat.length;
   const m = size / n;
-  const black = PDFLib.rgb(0, 0, 0);
+  const black = color || PDFLib.rgb(0, 0, 0);
   for (let r = 0; r < n; r++) {
     let c = 0;
     while (c < n) {
@@ -101,6 +135,24 @@ export function safe(font, s) {
   }
   return out;
 }
+/** Parte un texto en líneas que caben en `maxW` puntos (palabras enteras; una palabra larga se deja sola). */
+export function wrapPdf(font, text, size, maxW) {
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    let line = '';
+    for (const w of para.split(/\s+/).filter(Boolean)) {
+      const t = line ? `${line} ${w}` : w;
+      if (font.widthOfTextAtSize(t, size) <= maxW || !line) line = t;
+      else {
+        out.push(line);
+        line = w;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
 /** Recorta el texto con "…" para que quepa en `maxW` puntos. */
 export function fit(font, s, size, maxW) {
   if (font.widthOfTextAtSize(s, size) <= maxW) return s;

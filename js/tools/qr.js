@@ -1,9 +1,11 @@
-// Crear QR: enlace o texto, tarjeta de presentación (contacto), WiFi, WhatsApp, correo y SMS.
-// Se muestra en grande para que lo escaneen, se baja como imagen, como hoja para imprimir y recortar,
-// o como tarjetas de presentación. Los últimos quedan en "Mis QR" (solo en este equipo).
+// Crear QR: enlace o texto, tarjeta de presentación (contacto), WiFi, WhatsApp, ubicación, evento, correo y SMS.
+// Se muestra en grande para que lo escaneen, se baja como imagen, como hoja para imprimir y recortar, como cartel
+// para pegar o como tarjetas de presentación. Color y logo al centro opcionales.
+// Los últimos quedan en "Mis QR" (solo en este equipo).
 import { h, icon, toast, download, plural } from '../util.js';
 import { modal, choice, tip } from '../ui.js';
-import { cargarQr, matrix, qrCanvas, drawQrPdf, safe, fit, MM, SHEETS } from '../qrcore.js';
+import { cargarQr, matrix, qrCanvas, drawQrPdf, drawLogoPdf, safe, fit, wrapPdf, MM, SHEETS } from '../qrcore.js';
+import { elegirImagen } from '../imagen-qr.js';
 
 const KEY = 'pdffacil.misqr';
 const MAX_SAVED = 12;
@@ -83,6 +85,53 @@ const TYPES = {
     },
     title: (f) => (f.telefono ? `WhatsApp ${f.telefono}` : ''),
   },
+  ubicacion: {
+    label: 'Ubicación',
+    desc: 'Abre el mapa en el lugar, para llegar fácil',
+    icon: 'flecha',
+    fields: [{ key: 'lugar', label: 'Dirección o lugar', ph: 'Ej.: Av. Ramón Picarte 123, Valdivia', area: true }],
+    encode: (f) => (f.lugar?.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(f.lugar.trim().replace(/\s+/g, ' '))}` : ''),
+    title: (f) => (f.lugar || '').trim().replace(/\s+/g, ' '),
+  },
+  evento: {
+    label: 'Evento',
+    desc: 'Al escanearlo, el celular ofrece agregarlo al calendario',
+    icon: 'calendario',
+    fields: [
+      { key: 'titulo', label: 'Nombre del evento', ph: 'Ej.: Reunión de apoderados' },
+      { key: 'fecha', label: 'Fecha', type: 'date' },
+      { key: 'desde', label: 'Hora de inicio (opcional)', type: 'time' },
+      { key: 'hasta', label: 'Hora de término (opcional)', type: 'time' },
+      { key: 'lugar', label: 'Lugar (opcional)', ph: 'Ej.: Sala 3, Edificio Central' },
+      { key: 'detalle', label: 'Detalle (opcional)', ph: '', area: true },
+    ],
+    encode: (f) => {
+      if (!f.titulo?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(f.fecha || '')) return '';
+      const e = (x) => String(x || '').trim().replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+      const d = f.fecha.replace(/-/g, '');
+      const t = (x) => x.replace(':', '') + '00';
+      const lines = ['BEGIN:VEVENT', `SUMMARY:${e(f.titulo)}`];
+      if (f.desde) {
+        lines.push(`DTSTART:${d}T${t(f.desde)}`);
+        let end = f.hasta && f.hasta > f.desde ? f.hasta : null;
+        if (!end) {
+          // Sin hora de término: una hora después (sin pasar de medianoche)
+          const [hh, mm] = f.desde.split(':').map(Number);
+          end = `${String(Math.min(23, hh + 1)).padStart(2, '0')}:${hh >= 23 ? '59' : String(mm).padStart(2, '0')}`;
+        }
+        lines.push(`DTEND:${d}T${t(end)}`);
+      } else {
+        const next = new Date(`${f.fecha}T12:00:00`);
+        next.setDate(next.getDate() + 1);
+        lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, '')}`);
+      }
+      if (f.lugar?.trim()) lines.push(`LOCATION:${e(f.lugar)}`);
+      if (f.detalle?.trim()) lines.push(`DESCRIPTION:${e(f.detalle)}`);
+      lines.push('END:VEVENT');
+      return lines.join('\n');
+    },
+    title: (f) => (f.titulo || '').trim(),
+  },
   correo: {
     label: 'Correo',
     desc: 'Abre un correo nuevo ya escrito',
@@ -112,6 +161,58 @@ const TYPES = {
   },
 };
 
+// Colores del código (todos oscuros, para que se lea bien sobre blanco)
+const QR_COLORS = {
+  negro: { label: 'Negro', hex: '#000000', rgb: [0, 0, 0] },
+  azul: { label: 'Azul', hex: '#1a3fa8', rgb: [0.102, 0.247, 0.659] },
+  verde: { label: 'Verde', hex: '#0f6e3a', rgb: [0.059, 0.431, 0.227] },
+  rojo: { label: 'Rojo', hex: '#b3261e', rgb: [0.702, 0.149, 0.118] },
+  morado: { label: 'Morado', hex: '#5b2a86', rgb: [0.357, 0.165, 0.525] },
+};
+const pdfColor = (c) => PDFLib.rgb(...QR_COLORS[c].rgb);
+
+// Título e instrucción por defecto del cartel
+const CARTEL = {
+  texto: ['Escanea aquí', 'Apunta la cámara de tu celular al código'],
+  contacto: ['Guarda mi contacto', 'Apunta la cámara de tu celular al código'],
+  wifi: ['WiFi para visitas', 'Apunta la cámara de tu celular al código para conectarte'],
+  whatsapp: ['Escríbenos por WhatsApp', 'Apunta la cámara de tu celular al código'],
+  ubicacion: ['¿Cómo llegar?', 'Apunta la cámara de tu celular al código para abrir el mapa'],
+  evento: ['', 'Apunta la cámara de tu celular para agregarlo a tu calendario'],
+  correo: ['Escríbenos', 'Apunta la cámara de tu celular al código'],
+  sms: ['Envíanos un mensaje', 'Apunta la cámara de tu celular al código'],
+};
+
+/** Datos que se escriben bajo el código en el cartel. */
+function detailLines(type, f, showKey) {
+  const t = (x) => (x || '').trim();
+  switch (type) {
+    case 'wifi':
+      return [t(f.red) && `Red: ${t(f.red)}`, showKey && t(f.clave) && `Clave: ${t(f.clave)}`].filter(Boolean);
+    case 'evento': {
+      if (!f.fecha) return [];
+      let d = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${f.fecha}T12:00:00`));
+      d = d.charAt(0).toUpperCase() + d.slice(1);
+      if (f.desde) d += f.hasta ? `, de ${f.desde} a ${f.hasta}` : `, ${f.desde} h`;
+      return [d, t(f.lugar)].filter(Boolean);
+    }
+    case 'ubicacion':
+      return [t(f.lugar).replace(/\s+/g, ' ')];
+    case 'contacto':
+      return [[t(f.nombre), t(f.apellidos)].filter(Boolean).join(' '), t(f.telefono), t(f.correo)].filter(Boolean);
+    case 'whatsapp':
+    case 'sms':
+      return [t(f.telefono)].filter(Boolean);
+    case 'correo':
+      return [t(f.para)].filter(Boolean);
+    default:
+      return t(f.texto).length <= 70 ? [t(f.texto)] : [];
+  }
+}
+
+/** Incrusta el logo (si hay) en el PDF. */
+const embedLogo = async (doc, st) => (st.logo ? (st.logo.data.startsWith('data:image/jpeg') ? doc.embedJpg(st.logo.data) : doc.embedPng(st.logo.data)) : null);
+
 // ---------- Mis QR (en este equipo) ----------
 const loadSaved = () => {
   try {
@@ -126,17 +227,17 @@ const writeSaved = (l) => {
     localStorage.setItem(KEY, JSON.stringify(l));
   } catch { /* lleno o bloqueado: no se guarda */ }
 };
-function remember(type, fields, label) {
+function remember(type, fields, label, color) {
   const key = JSON.stringify([type, fields]);
   const list = loadSaved().filter((x) => JSON.stringify([x.type, x.fields]) !== key);
-  list.unshift({ id: Date.now().toString(36), type, fields, label, t: Date.now() });
+  list.unshift({ id: Date.now().toString(36), type, fields, label, color, t: Date.now() });
   writeSaved(list.slice(0, MAX_SAVED));
 }
 
 // ---------- Dibujo ----------
 const GRIDS = { 1: [1, 1], 6: [2, 3], 12: [3, 4], 24: [4, 6] };
 
-async function sheetPdf(mat, label, per, paper) {
+async function sheetPdf(mat, label, per, paper, st) {
   const doc = await PDFLib.PDFDocument.create();
   const font = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
   const [W, H] = SHEETS[paper];
@@ -150,13 +251,15 @@ async function sheetPdf(mat, label, per, paper) {
   const labelH = text ? fs * 1.8 : 0;
   const size = Math.min(cw, ch - labelH) * 0.82;
   const gray = PDFLib.rgb(0.75, 0.75, 0.75);
+  const logo = await embedLogo(doc, st);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x0 = margin + c * cw;
       const y0 = H - margin - (r + 1) * ch;
       const qx = x0 + (cw - size) / 2;
       const qy = y0 + labelH + (ch - labelH - size) / 2;
-      drawQrPdf(page, mat, qx, qy, size);
+      drawQrPdf(page, mat, qx, qy, size, pdfColor(st.color));
+      if (logo) drawLogoPdf(page, logo, qx, qy, size);
       if (text) {
         const t = fit(font, text, fs, cw * 0.92);
         page.drawText(t, { x: x0 + (cw - font.widthOfTextAtSize(t, fs)) / 2, y: qy - fs * 1.3, size: fs, font, color: PDFLib.rgb(0.1, 0.1, 0.1) });
@@ -174,13 +277,18 @@ async function sheetPdf(mat, label, per, paper) {
   return doc.save();
 }
 
-/** Hoja de 10 tarjetas de presentación (85 × 55 mm): datos a la izquierda, QR a la derecha. */
-async function cardsPdf(mat, lines, paper) {
+/**
+ * Hoja de 10 tarjetas de presentación (85 × 55 mm).
+ * Una cara: datos a la izquierda y QR a la derecha. Dos caras: página 1 con los datos (y el logo),
+ * página 2 con el QR grande, en espejo para imprimir por los dos lados (dar vuelta por el borde largo).
+ * st.design: 'simple' | 'color' (franja y nombre del color elegido).
+ */
+async function cardsPdf(mat, lines, paper, st) {
   const doc = await PDFLib.PDFDocument.create();
   const bold = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
   const reg = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+  const logo = await embedLogo(doc, st);
   const [W, H] = SHEETS[paper];
-  const page = doc.addPage([W, H]);
   const cw = 85 * MM;
   const ch = 55 * MM;
   const cols = 2;
@@ -190,29 +298,142 @@ async function cardsPdf(mat, lines, paper) {
   const gray = PDFLib.rgb(0.75, 0.75, 0.75);
   const ink = PDFLib.rgb(0.1, 0.1, 0.1);
   const soft = PDFLib.rgb(0.35, 0.35, 0.35);
+  const accent = st.design === 'color' ? pdfColor(st.color === 'negro' ? 'azul' : st.color) : ink;
+  const qrCol = pdfColor(st.color);
   const pad = 5 * MM;
-  const qs = 32 * MM; // 3,2 cm: se escanea bien y deja espacio para los datos
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x0 = mx + c * cw;
-      const y0 = H - my - (r + 1) * ch;
-      page.drawRectangle({ x: x0, y: y0, width: cw, height: ch, borderColor: gray, borderWidth: 0.4, borderDashArray: [3, 3] });
-      drawQrPdf(page, mat, x0 + cw - pad - qs, y0 + (ch - qs) / 2, qs);
-      const tw = cw - qs - 3 * pad;
-      let y = y0 + ch - pad - 11;
-      lines.forEach((l, i) => {
-        const f = i === 0 ? bold : reg;
-        let s = i === 0 ? 11 : i <= 2 ? 8 : 7.5;
-        const raw = safe(f, l);
-        // El nombre se achica hasta 7 pt para que quepa entero; recién ahí se corta con "…".
-        if (i === 0) while (s > 7 && f.widthOfTextAtSize(raw, s) > tw) s -= 0.5;
-        const t = fit(f, raw, s, tw);
-        page.drawText(t, { x: x0 + pad, y, size: s, font: f, color: i === 0 ? ink : soft });
-        y -= i === 0 ? 14 : 11;
-      });
+  const two = st.sides === '2';
+  const cell = (page, fn, mirror = false) => {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cc = mirror ? cols - 1 - c : c;
+        const x0 = mx + cc * cw;
+        const y0 = H - my - (r + 1) * ch;
+        page.drawRectangle({ x: x0, y: y0, width: cw, height: ch, borderColor: gray, borderWidth: 0.4, borderDashArray: [3, 3] });
+        fn(x0, y0);
+      }
     }
+  };
+  const writeLines = (page, x0, y0, tw, top) => {
+    let y = top;
+    lines.forEach((l, i) => {
+      const f = i === 0 ? bold : reg;
+      let s = i === 0 ? (two ? 13 : 11) : i <= 2 ? 8.5 : 7.5;
+      const raw = safe(f, l);
+      // El nombre se achica hasta 7 pt para que quepa entero; recién ahí se corta con "…".
+      if (i === 0) while (s > 7 && f.widthOfTextAtSize(raw, s) > tw) s -= 0.5;
+      const t = fit(f, raw, s, tw);
+      page.drawText(t, { x: x0, y, size: s, font: f, color: i === 0 ? accent : soft });
+      y -= i === 0 ? s + 5 : 11;
+    });
+  };
+  const band = (page, x0, y0) => st.design === 'color' && page.drawRectangle({ x: x0, y: y0, width: 2.5 * MM, height: ch, color: accent });
+  const logoAt = (page, x, yTop, maxW, maxH) => {
+    const k = Math.min(maxW / logo.width, maxH / logo.height);
+    page.drawImage(logo, { x, y: yTop - logo.height * k, width: logo.width * k, height: logo.height * k });
+    return logo.height * k;
+  };
+
+  const front = doc.addPage([W, H]);
+  if (!two) {
+    const qs = 32 * MM; // 3,2 cm: se escanea bien y deja espacio para los datos
+    cell(front, (x0, y0) => {
+      band(front, x0, y0);
+      const lx = x0 + pad + (st.design === 'color' ? 2 * MM : 0);
+      drawQrPdf(front, mat, x0 + cw - pad - qs, y0 + (ch - qs) / 2, qs, qrCol);
+      let top = y0 + ch - pad;
+      if (logo) top -= logoAt(front, lx, top, 22 * MM, 9 * MM) + 2.5 * MM;
+      writeLines(front, lx, y0, x0 + cw - qs - 2 * pad - lx, top - 10);
+    });
+  } else {
+    cell(front, (x0, y0) => {
+      band(front, x0, y0);
+      const lx = x0 + pad + (st.design === 'color' ? 2.5 * MM : 0);
+      let top = y0 + ch - pad - 2;
+      if (logo) top -= logoAt(front, lx, top, 30 * MM, 12 * MM) + 3 * MM;
+      writeLines(front, lx, y0, x0 + cw - pad - lx, top - 12);
+    });
+    const back = doc.addPage([W, H]);
+    const qs = 36 * MM;
+    const note = 'Escanea para guardar mi contacto';
+    cell(
+      back,
+      (x0, y0) => {
+        const qx = x0 + (cw - qs) / 2;
+        const qy = y0 + ch - pad - qs + 1 * MM;
+        drawQrPdf(back, mat, qx, qy, qs, qrCol);
+        if (logo) drawLogoPdf(back, logo, qx, qy, qs);
+        back.drawText(note, { x: x0 + (cw - reg.widthOfTextAtSize(note, 7.5)) / 2, y: y0 + 3 * MM, size: 7.5, font: reg, color: soft });
+      },
+      true,
+    );
   }
   doc.setTitle(lines[0] || 'Tarjetas de presentación');
+  doc.setProducer('PDF Fácil');
+  doc.setCreator('PDF Fácil');
+  return doc.save();
+}
+
+/** Cartel A4/Carta para pegar: título grande, instrucción, el QR al centro y los datos debajo. */
+async function cartelPdf(mat, paper, st, title, instr, details) {
+  const doc = await PDFLib.PDFDocument.create();
+  const bold = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  const reg = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+  const logo = await embedLogo(doc, st);
+  const [W, H] = SHEETS[paper];
+  const page = doc.addPage([W, H]);
+  const m = 18 * MM;
+  const maxW = W - 2 * m;
+  const ink = PDFLib.rgb(0.1, 0.1, 0.1);
+  const soft = PDFLib.rgb(0.35, 0.35, 0.35);
+  const accent = pdfColor(st.color);
+  // Franja de color arriba y abajo
+  page.drawRectangle({ x: 0, y: H - 9 * MM, width: W, height: 9 * MM, color: accent });
+  page.drawRectangle({ x: 0, y: 0, width: W, height: 6 * MM, color: accent });
+  let y = H - 9 * MM - 14 * MM;
+  // Título: lo más grande que quepa en 2 líneas
+  const t = safe(bold, title.trim());
+  if (t) {
+    let size = 54;
+    let lines = wrapPdf(bold, t, size, maxW);
+    while (size > 22 && (lines.length > 2 || lines.some((l) => bold.widthOfTextAtSize(l, size) > maxW))) {
+      size -= 2;
+      lines = wrapPdf(bold, t, size, maxW);
+    }
+    for (const l of lines.slice(0, 2)) {
+      const tl = fit(bold, l, size, maxW);
+      y -= size * 0.8;
+      page.drawText(tl, { x: (W - bold.widthOfTextAtSize(tl, size)) / 2, y, size, font: bold, color: ink });
+      y -= size * 0.35;
+    }
+    y -= 6 * MM;
+  }
+  if (instr.trim()) {
+    const size = 15;
+    for (const l of wrapPdf(reg, safe(reg, instr.trim()), size, maxW).slice(0, 2)) {
+      y -= size;
+      page.drawText(l, { x: (W - reg.widthOfTextAtSize(l, size)) / 2, y, size, font: reg, color: soft });
+      y -= 5;
+    }
+    y -= 8 * MM;
+  }
+  // Datos abajo (de abajo hacia arriba) y el QR en el espacio que queda
+  const ds = 17;
+  const dl = details.map((d) => fit(reg, safe(reg, d), ds, maxW));
+  const bottom = 6 * MM + 14 * MM + dl.length * (ds + 8);
+  const qs = Math.min(maxW * 0.78, y - bottom - 6 * MM);
+  const qx = (W - qs) / 2;
+  const qy = y - qs;
+  drawQrPdf(page, mat, qx, qy, qs, accent);
+  if (logo) drawLogoPdf(page, logo, qx, qy, qs);
+  let dy = qy - 10 * MM;
+  dl.forEach((d, i) => {
+    const f = i === 0 && details.length > 1 ? bold : reg;
+    const tl = fit(f, safe(f, details[i]), ds, maxW);
+    dy -= ds;
+    page.drawText(tl, { x: (W - f.widthOfTextAtSize(tl, ds)) / 2, y: dy, size: ds, font: f, color: ink });
+    dy -= 8;
+  });
+  doc.setTitle(title || 'Cartel con QR');
   doc.setProducer('PDF Fácil');
   doc.setCreator('PDF Fácil');
   return doc.save();
@@ -233,10 +454,16 @@ export default {
     let fields = {};
     let label = '';
     let labelTouched = false;
-    let out = 'pantalla'; // 'pantalla' | 'imagen' | 'hoja' | 'tarjetas'
+    let out = 'pantalla'; // 'pantalla' | 'imagen' | 'hoja' | 'cartel' | 'tarjetas'
     let per = '12';
     let paper = 'a4';
     let mat = null;
+    // Estilo: color del código y logo al centro ({ data, aspect, img }); diseño y caras de las tarjetas
+    const st = { color: 'negro', logo: null, design: 'color', sides: '1' };
+    let cartelTitle = null; // null = el de por defecto según el tipo
+    let cartelInstr = null;
+    let showKey = true;
+    const qrOpts = (size) => ({ color: QR_COLORS[st.color].hex, logo: st.logo?.img || null, size });
 
     const ready = cargarQr()
       .then((l) => (lib = l))
@@ -263,8 +490,8 @@ export default {
               h(
                 'div',
                 { class: 'qrt-saved-row' },
-                h('button', { class: 'qrt-saved-pick', onClick: () => open(s.type, s.fields, s.label) }, icon(TYPES[s.type].icon), h('span', {}, h('strong', {}, s.label || TYPES[s.type].title(s.fields) || TYPES[s.type].label), h('small', {}, TYPES[s.type].label))),
-                h('button', { class: 'btn btn-ghost btn-sm', title: 'Mostrar en pantalla', 'aria-label': 'Mostrar en pantalla', onClick: async () => { await ready; const t = TYPES[s.type].encode(s.fields); if (lib && t) showBig(matrix(lib, t), s.label || TYPES[s.type].title(s.fields)); } }, icon('ojo')),
+                h('button', { class: 'qrt-saved-pick', onClick: () => open(s.type, s.fields, s.label, s.color) }, icon(TYPES[s.type].icon), h('span', {}, h('strong', {}, s.label || TYPES[s.type].title(s.fields) || TYPES[s.type].label), h('small', {}, TYPES[s.type].label))),
+                h('button', { class: 'btn btn-ghost btn-sm', title: 'Mostrar en pantalla', 'aria-label': 'Mostrar en pantalla', onClick: async () => { await ready; const t = TYPES[s.type].encode(s.fields); if (lib && t) showBig(matrix(lib, t), s.label || TYPES[s.type].title(s.fields), { color: QR_COLORS[s.color || 'negro'].hex }); } }, icon('ojo')),
                 h('button', { class: 'btn btn-ghost btn-sm', title: 'Quitar de la lista', 'aria-label': 'Quitar de la lista', onClick: () => { writeSaved(loadSaved().filter((x) => x.id !== s.id)); drawTypes(); } }, icon('cerrar')),
               ),
             ),
@@ -288,11 +515,13 @@ export default {
       shell.setActions();
     }
 
-    function open(k, f, l) {
+    function open(k, f, l, color) {
       type = k;
       fields = { ...f };
       label = l || '';
       labelTouched = !!l;
+      cartelTitle = cartelInstr = null;
+      if (color && QR_COLORS[color]) st.color = color;
       if (type !== 'contacto' && out === 'tarjetas') out = 'pantalla';
       drawForm();
     }
@@ -320,8 +549,9 @@ export default {
       else if (!text) prev.replaceChildren(h('p', { class: 'muted' }, type === 'contacto' ? 'Escribe al menos el nombre, un teléfono o un correo.' : 'Completa los datos y aquí verás el código.'));
       else {
         try {
-          mat = matrix(lib, text);
-          prev.replaceChildren(h('img', { src: qrCanvas(mat, label, 600).toDataURL('image/png'), alt: 'Vista previa del código QR' }));
+          // Con logo encima se usa la corrección más alta ('H'): el código se sigue leyendo aunque el logo tape una parte.
+          mat = matrix(lib, text, st.logo ? 'H' : 'M');
+          prev.replaceChildren(h('img', { src: qrCanvas(mat, label, 600, qrOpts()).toDataURL('image/png'), alt: 'Vista previa del código QR' }));
         } catch {
           prev.replaceChildren();
           warn.replaceChildren(icon('aviso'), 'Es demasiado texto para un código QR. Acórtalo.');
@@ -349,18 +579,47 @@ export default {
       const outs = [
         { value: 'pantalla', label: 'Mostrar en grande', desc: 'Para que lo escaneen desde tu pantalla' },
         { value: 'imagen', label: 'Imagen (PNG)', desc: 'Para mandarla por WhatsApp o ponerla en un documento' },
+        { value: 'cartel', label: 'Cartel para pegar', desc: 'Una hoja con título grande, el código y los datos' },
         { value: 'hoja', label: 'Hoja para imprimir', desc: 'Varios códigos iguales para recortar' },
         type === 'contacto' && { value: 'tarjetas', label: 'Tarjetas de presentación', desc: '10 tarjetas de 8,5 × 5,5 cm por hoja, con tus datos y el código' },
       ].filter(Boolean);
       const outPick = choice(outs, out, (v) => { out = v; drawForm(); }, { className: 'vertical size-choice' });
+      const [defTitle, defInstr] = CARTEL[type];
+      const titleIn = h('input', { type: 'text', class: 'stamp-in', placeholder: 'Ej.: WiFi para visitas', value: cartelTitle ?? (defTitle || t.title(fields)) });
+      titleIn.addEventListener('input', () => (cartelTitle = titleIn.value));
+      const instrIn = h('input', { type: 'text', class: 'stamp-in', value: cartelInstr ?? defInstr });
+      instrIn.addEventListener('input', () => (cartelInstr = instrIn.value));
+      const keyChk = h('input', { type: 'checkbox', checked: showKey });
+      keyChk.addEventListener('change', () => (showKey = keyChk.checked));
+      const paperPick = h('div', { class: 'option-group' }, h('h3', {}, 'Papel'), choice([{ value: 'a4', label: 'A4' }, { value: 'carta', label: 'Carta' }], paper, (v) => (paper = v), { className: 'compact' }));
       const sheetOpts =
-        (out === 'hoja' || out === 'tarjetas') &&
-        h(
-          'div',
-          { class: 'qrt-sheet' },
-          out === 'hoja' && h('div', { class: 'option-group' }, h('h3', {}, '¿Cuántos por hoja?'), choice([{ value: '1', label: '1 grande' }, { value: '6', label: '6' }, { value: '12', label: '12' }, { value: '24', label: '24' }], per, (v) => (per = v), { className: 'compact' })),
-          h('div', { class: 'option-group' }, h('h3', {}, 'Papel'), choice([{ value: 'a4', label: 'A4' }, { value: 'carta', label: 'Carta' }], paper, (v) => (paper = v), { className: 'compact' })),
-        );
+        out === 'hoja'
+          ? h('div', { class: 'qrt-sheet' }, h('div', { class: 'option-group' }, h('h3', {}, '¿Cuántos por hoja?'), choice([{ value: '1', label: '1 grande' }, { value: '6', label: '6' }, { value: '12', label: '12' }, { value: '24', label: '24' }], per, (v) => (per = v), { className: 'compact' })), paperPick)
+          : out === 'cartel'
+            ? h('div', { class: 'qrt-sheet qrt-col' },
+                h('label', { class: 'md-row' }, h('span', {}, 'Título del cartel'), titleIn),
+                h('label', { class: 'md-row' }, h('span', {}, 'Instrucción'), instrIn),
+                type === 'wifi' && h('label', { class: 'check-row' }, keyChk, h('span', {}, 'Escribir también la clave en el cartel')),
+                paperPick)
+            : out === 'tarjetas'
+              ? h('div', { class: 'qrt-sheet qrt-col' },
+                  h('div', { class: 'option-group' }, h('h3', {}, 'Diseño'), choice([{ value: 'color', label: 'Con color' }, { value: 'simple', label: 'Simple' }], st.design, (v) => (st.design = v), { className: 'compact' })),
+                  h('div', { class: 'option-group' }, h('h3', {}, 'Caras'), choice([{ value: '1', label: 'Una cara', desc: 'Datos y código juntos' }, { value: '2', label: 'Dos caras', desc: 'Datos adelante, código atrás' }], st.sides, (v) => { st.sides = v; drawForm(); }, { className: 'compact' })),
+                  st.sides === '2' && h('p', { class: 'muted small' }, 'Imprime por los dos lados, dando vuelta la hoja por el borde largo.'),
+                  paperPick)
+              : null;
+      // Estilo: color y logo
+      const logoBtns = st.logo
+        ? [h('img', { src: st.logo.data, alt: 'Logo', class: 'qrt-logo-mini' }), h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { st.logo = null; drawForm(); } }, icon('cerrar'), 'Quitar logo')]
+        : [h('button', { class: 'btn btn-soft btn-sm', onClick: pickLogo }, icon('imagen'), 'Poner un logo al centro')];
+      const styleBox = h(
+        'div',
+        { class: 'qrt-style' },
+        h('div', { class: 'option-group' }, h('h3', {}, 'Color del código'),
+          h('div', { class: 'qrt-colors', role: 'radiogroup' }, Object.entries(QR_COLORS).map(([k, c]) =>
+            h('button', { class: `qrt-color${st.color === k ? ' on' : ''}`, style: { background: c.hex }, title: c.label, 'aria-label': c.label, 'aria-pressed': String(st.color === k), onClick: () => { st.color = k; drawForm(); } })))),
+        h('div', { class: 'qrt-logo-row' }, ...logoBtns),
+      );
       shell.main.replaceChildren(
         h(
           'section',
@@ -372,6 +631,7 @@ export default {
             type === 'wifi' && tip('mano', 'Escribe el nombre y la clave exactamente como están (mayúsculas incluidas).'),
             ...inputs,
             h('label', { class: 'md-row' }, h('span', {}, 'Texto debajo del código (opcional)'), labelIn),
+            styleBox,
           ),
           h(
             'div',
@@ -387,39 +647,55 @@ export default {
       update();
     }
 
+    async function pickLogo() {
+      const r = await elegirImagen();
+      if (!r) return;
+      const img = new Image();
+      img.src = r.data;
+      await img.decode();
+      st.logo = { ...r, img };
+      drawForm();
+    }
+
     function setButtons() {
       if (!type) return shell.setActions();
-      const lbl = { pantalla: 'Mostrar en grande', imagen: 'Descargar imagen', hoja: 'Descargar hoja (PDF)', tarjetas: 'Descargar tarjetas (PDF)' }[out];
-      const ic = { pantalla: 'ojo', imagen: 'descargar', hoja: 'imprimir', tarjetas: 'imprimir' }[out];
+      const lbl = { pantalla: 'Mostrar en grande', imagen: 'Descargar imagen', hoja: 'Descargar hoja (PDF)', cartel: 'Descargar cartel (PDF)', tarjetas: 'Descargar tarjetas (PDF)' }[out];
+      const ic = { pantalla: 'ojo', imagen: 'descargar', hoja: 'imprimir', cartel: 'imprimir', tarjetas: 'imprimir' }[out];
       shell.setActions(h('button', { class: 'btn btn-primary btn-lg', disabled: !mat, onClick: go }, icon(ic), lbl));
     }
 
     async function go() {
       if (!mat) return;
-      remember(type, fields, labelTouched ? label : '');
-      if (out === 'pantalla') return showBig(mat, label);
+      remember(type, fields, labelTouched ? label : '', st.color);
+      if (out === 'pantalla') return showBig(mat, label, qrOpts());
       if (out === 'imagen') {
-        const c = qrCanvas(mat, label, 1000);
+        const c = qrCanvas(mat, label, 1000, qrOpts());
         const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
         download(blob, `QR ${name()}.png`);
         shell.setStep(3);
         return toast('Listo: se descargó la imagen del código.', 'ok');
       }
       let bytes;
-      if (out === 'hoja') bytes = await sheetPdf(mat, label, Number(per), paper);
-      else {
+      if (out === 'hoja') bytes = await sheetPdf(mat, label, Number(per), paper, st);
+      else if (out === 'cartel') {
+        const [defTitle, defInstr] = CARTEL[type];
+        bytes = await cartelPdf(mat, paper, st, cartelTitle ?? (defTitle || TYPES[type].title(fields)), cartelInstr ?? defInstr, detailLines(type, fields, showKey));
+      } else {
         const full = [fields.nombre, fields.apellidos].map((s) => (s || '').trim()).filter(Boolean).join(' ');
         const lines = [full || fields.empresa || '', fields.cargo, full && fields.empresa, fields.telefono, fields.correo, fields.web].map((s) => (s || '').trim()).filter(Boolean);
-        bytes = await cardsPdf(mat, lines, paper);
+        bytes = await cardsPdf(mat, lines, paper, st);
       }
-      download(new Blob([bytes], { type: 'application/pdf' }), `${out === 'hoja' ? 'Hoja QR' : 'Tarjetas'} ${name()}.pdf`);
+      download(new Blob([bytes], { type: 'application/pdf' }), `${{ hoja: 'Hoja QR', cartel: 'Cartel', tarjetas: 'Tarjetas' }[out]} ${name()}.pdf`);
       shell.setStep(3);
-      toast(out === 'hoja' ? `Listo: se descargó la hoja con ${plural(Number(per), 'código', 'códigos')}.` : 'Listo: se descargaron las tarjetas. Imprímelas al 100 % (sin "ajustar a la página").', 'ok');
+      toast(
+        out === 'hoja' ? `Listo: se descargó la hoja con ${plural(Number(per), 'código', 'códigos')}.` : out === 'cartel' ? 'Listo: se descargó el cartel.' : `Listo: se descargaron las tarjetas. Imprímelas al 100 % (sin "ajustar a la página")${st.sides === '2' ? ', por los dos lados' : ''}.`,
+        'ok',
+      );
     }
 
     /** Pantalla blanca con el código en grande, para que otro lo escanee. */
-    function showBig(m, text) {
-      const img = h('img', { src: qrCanvas(m, '', 1000).toDataURL('image/png'), alt: 'Código QR' });
+    function showBig(m, text, opts = {}) {
+      const img = h('img', { src: qrCanvas(m, '', 1000, opts).toDataURL('image/png'), alt: 'Código QR' });
       let lock = null;
       navigator.wakeLock?.request('screen').then((l) => (lock = l)).catch(() => {});
       const box = modal(

@@ -1583,6 +1583,13 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
 }
 
 /* Crear QR */
+.qrt-col { flex-direction: column; gap: 12px; }
+.qrt-style { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); }
+.qrt-colors { display: flex; gap: 10px; flex-wrap: wrap; }
+.qrt-color { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); cursor: pointer; padding: 0; }
+.qrt-color.on { box-shadow: 0 0 0 3px var(--tool); }
+.qrt-logo-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qrt-logo-mini { height: 40px; max-width: 90px; object-fit: contain; background: #fff; border-radius: 8px; padding: 2px; box-shadow: var(--shadow); }
 .qrt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
 .qrt-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-align: left; background: var(--card); border: 2px solid transparent; border-radius: 18px; box-shadow: var(--shadow); cursor: pointer; font: inherit; color: inherit; }
 .qrt-card:hover { border-color: color-mix(in srgb, var(--tool) 40%, white); }
