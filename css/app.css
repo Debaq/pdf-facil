@@ -1615,3 +1615,40 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .qrt-prev { min-height: 200px; }
   .qrt-prev img { width: min(220px, 100%); }
 }
+
+/* Leer QR */
+.lq-start { display: flex; flex-direction: column; gap: 14px; }
+.lq-drop { margin: 0; text-align: center; }
+.lq-saved-head { display: flex; align-items: center; gap: 12px; }
+.lq-saved-head h3 { flex: 1; margin: 0; }
+.lq-results { display: flex; flex-direction: column; gap: 16px; }
+.lq-results > h3 { margin: 0; }
+.lq-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); min-width: 0; }
+.lq-head { display: flex; align-items: center; gap: 12px; }
+.lq-head strong { display: block; font-size: 1.05rem; }
+.lq-head small { display: block; color: var(--muted); font-size: 0.88rem; }
+.lq-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lq-lead { margin: 0; color: var(--muted); }
+.lq-domain { margin: 0; font-size: 1.7rem; font-weight: 800; line-height: 1.15; color: var(--tool); overflow-wrap: anywhere; }
+.lq-full { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--tool) 7%, white); font-size: 0.92rem; overflow-wrap: anywhere; word-break: break-all; }
+.lq-text { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--tool) 7%, white); font-size: 1.05rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lq-row { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.lq-row:last-child { border-bottom: 0; }
+.lq-k { flex: none; width: 92px; color: var(--muted); font-size: 0.92rem; }
+.lq-v { min-width: 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.lq-secret { letter-spacing: 0.05em; }
+.lq-warn { margin: 0; }
+.lq-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.lq-acts .btn { flex: 1 1 200px; justify-content: center; text-decoration: none; }
+.lq-raw summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+.lq-raw pre { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: #f6f1ec; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
+.lq-none { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 20px 8px; color: var(--muted); }
+.lq-none .ico { width: 44px; height: 44px; color: var(--tool); }
+.lq-none h3 { margin: 0; color: inherit; }
+.lq-none p { margin: 0; }
+.lq-camwrap .cam-view::after { content: ''; position: absolute; left: 50%; top: 50%; width: min(60%, 60vh); aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 18px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25); pointer-events: none; }
+@media (max-width: 480px) {
+  .lq-domain { font-size: 1.45rem; }
+  .lq-k { width: 78px; }
+  .lq-acts .btn { flex-basis: 100%; }
+}
