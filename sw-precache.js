@@ -1,5 +1,5 @@
 // Generado por scripts/precache.mjs. No editar a mano.
-self.PRECACHE_VERSION = '79474d003938';
+self.PRECACHE_VERSION = '1f7aafe832cf';
 self.PRECACHE = [
   './',
   'css/app.css',
@@ -51,6 +51,7 @@ self.PRECACHE = [
   'js/tools/partir.js',
   'js/tools/pdfa.js',
   'js/tools/pdfafoto.js',
+  'js/tools/qr.js',
   'js/tools/recortar.js',
   'js/tools/reparar.js',
   'js/tools/sacar.js',

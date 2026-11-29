@@ -63,7 +63,7 @@ export function elegirImagen() {
 }
 
 let qrLib = null;
-async function cargarQr() {
+export async function cargarQr() {
   if (!qrLib) {
     const [m, u] = await Promise.all([
       import('../vendor/qrcode/qrcode.mjs'),
