@@ -3,12 +3,10 @@
 // o como tarjetas de presentación. Los últimos quedan en "Mis QR" (solo en este equipo).
 import { h, icon, toast, download, plural } from '../util.js';
 import { modal, choice, tip } from '../ui.js';
-import { cargarQr } from '../imagen-qr.js';
+import { cargarQr, matrix, qrCanvas, drawQrPdf, safe, fit, MM, SHEETS } from '../qrcore.js';
 
 const KEY = 'pdffacil.misqr';
 const MAX_SAVED = 12;
-const MM = 72 / 25.4;
-const SHEETS = { a4: [595.28, 841.89], carta: [612, 792] };
 
 // ---------- Tipos de QR ----------
 const TYPES = {
@@ -136,104 +134,6 @@ function remember(type, fields, label) {
 }
 
 // ---------- Dibujo ----------
-/** Matriz del QR (nivel de corrección M). Lanza error si el texto no cabe. */
-function matrix(lib, text) {
-  const qr = lib(0, 'M');
-  qr.addData(text, 'Byte');
-  qr.make();
-  const n = qr.getModuleCount();
-  const m = [];
-  for (let r = 0; r < n; r++) {
-    const row = [];
-    for (let c = 0; c < n; c++) row.push(qr.isDark(r, c));
-    m.push(row);
-  }
-  return m;
-}
-
-/** Canvas con el QR (margen blanco de 4 módulos) y, si hay, el texto debajo. */
-function qrCanvas(mat, label, size = 1000) {
-  const n = mat.length;
-  const quiet = 4;
-  const px = Math.max(2, Math.floor(size / (n + 2 * quiet)));
-  const side = (n + 2 * quiet) * px;
-  const fs = Math.round(side * 0.055);
-  const lines = label ? wrapCanvas(label, side * 0.9, fs) : [];
-  const extra = lines.length ? Math.round(lines.length * fs * 1.25 + fs * 0.6) : 0;
-  const c = document.createElement('canvas');
-  c.width = side;
-  c.height = side + extra;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#000';
-  for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (mat[r][q]) g.fillRect((q + quiet) * px, (r + quiet) * px, px, px);
-  if (lines.length) {
-    g.font = `600 ${fs}px system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'top';
-    lines.forEach((l, i) => g.fillText(l, side / 2, side - quiet * px * 0.4 + i * fs * 1.25));
-  }
-  return c;
-}
-function wrapCanvas(text, maxW, fs) {
-  const g = document.createElement('canvas').getContext('2d');
-  g.font = `600 ${fs}px system-ui, sans-serif`;
-  const out = [];
-  let line = '';
-  for (const w of text.split(/\s+/)) {
-    const t = line ? `${line} ${w}` : w;
-    if (g.measureText(t).width <= maxW || !line) line = t;
-    else {
-      out.push(line);
-      line = w;
-    }
-  }
-  if (line) out.push(line);
-  return out.slice(0, 2);
-}
-
-/** Dibuja el QR en una página del PDF como rectángulos (vectorial: nítido a cualquier tamaño). */
-function drawQrPdf(page, mat, x, y, size) {
-  const n = mat.length;
-  const m = size / n;
-  const black = PDFLib.rgb(0, 0, 0);
-  for (let r = 0; r < n; r++) {
-    let c = 0;
-    while (c < n) {
-      if (!mat[r][c]) {
-        c++;
-        continue;
-      }
-      let e = c;
-      while (e < n && mat[r][e]) e++;
-      // +0.02 para que no queden rayitas blancas entre módulos al imprimir
-      page.drawRectangle({ x: x + c * m, y: y + size - (r + 1) * m, width: (e - c) * m + 0.02, height: m + 0.02, color: black });
-      c = e;
-    }
-  }
-}
-
-/** Texto que la fuente estándar del PDF puede escribir (lo demás se cambia por "?"). */
-function safe(font, s) {
-  let out = '';
-  for (const ch of s) {
-    try {
-      font.encodeText(ch);
-      out += ch;
-    } catch {
-      out += '?';
-    }
-  }
-  return out;
-}
-/** Recorta el texto con "…" para que quepa en `maxW` puntos. */
-function fit(font, s, size, maxW) {
-  if (font.widthOfTextAtSize(s, size) <= maxW) return s;
-  while (s.length > 1 && font.widthOfTextAtSize(`${s}…`, size) > maxW) s = s.slice(0, -1);
-  return `${s.trimEnd()}…`;
-}
-
 const GRIDS = { 1: [1, 1], 6: [2, 3], 12: [3, 4], 24: [4, 6] };
 
 async function sheetPdf(mat, label, per, paper) {
