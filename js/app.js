@@ -52,7 +52,16 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [qr, leerqr, etiquetas, escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado, verificar, pdfa, lote];
+// Adentro van por temas, para que no sea una lista larga sin orden.
+const EXTRA_GROUPS = [
+  { title: 'Códigos QR', tools: [qr, leerqr, etiquetas] },
+  { title: 'Escanear e imprimir', tools: [escanear, limpiar, bn, nup, igualar] },
+  { title: 'Páginas y formularios', tools: [partir, encabezado, indice, formulario] },
+  { title: 'Privacidad y firmas', tools: [tapar, datos, certificado, verificar] },
+  { title: 'Sacar lo que tiene', tools: [texto, sacarfotos, voz, comparar] },
+  { title: 'Arreglar y archivar', tools: [reparar, pdfa, lote] },
+];
+const EXTRAS = EXTRA_GROUPS.flatMap((g) => g.tools);
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
@@ -457,7 +466,7 @@ function menu() {
     'details',
     { class: 'tool-group extras', open: localStorage.getItem('pdffacil.extras') === '1' },
     h('summary', { class: 'extras-summary' }, h('span', {}, 'Más herramientas'), h('small', {}, `${EXTRAS.length} más`), icon('flecha', 'extras-arrow')),
-    h('div', { class: 'tool-grid' }, EXTRAS.map(card)),
+    ...EXTRA_GROUPS.map((g) => h('section', { class: 'extras-sub' }, h('h3', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card)))),
   );
   extras.addEventListener('toggle', () => localStorage.setItem('pdffacil.extras', extras.open ? '1' : '0'));
   const groups = GROUPS.map((g) => h('section', { class: 'tool-group' }, h('h2', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card))));

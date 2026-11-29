@@ -157,6 +157,8 @@ button { font: inherit; color: inherit; }
 .extras-arrow { margin-left: auto; transition: transform 0.2s; color: var(--muted); }
 .extras[open] .extras-arrow { transform: rotate(90deg); }
 .extras[open] .extras-summary { margin-bottom: 14px; }
+.extras-sub + .extras-sub { margin-top: 20px; }
+.extras-sub .group-title { font-size: 0.85rem; }
 .continue-btn { width: 100%; margin-top: 4px; }
 .tool-card-text { display: flex; flex-direction: column; min-width: 0; }
 .tool-card strong { font-size: 1.22rem; }
