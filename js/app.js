@@ -41,6 +41,7 @@ import office from './tools/office.js';
 import lote from './tools/lote.js';
 import qr from './tools/qr.js';
 import leerqr from './tools/leerqr.js';
+import etiquetas from './tools/etiquetas.js';
 
 // El menú se muestra en grupos para que no sea una lista larga.
 const GROUPS = [
@@ -51,7 +52,7 @@ const GROUPS = [
   { title: 'Ajustar', tools: [achicar, recortar, clave] },
 ];
 // Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-const EXTRAS = [qr, leerqr, escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado, verificar, pdfa, lote];
+const EXTRAS = [qr, leerqr, etiquetas, escanear, formulario, tapar, nup, comparar, limpiar, sacarfotos, partir, datos, reparar, encabezado, igualar, bn, indice, texto, voz, certificado, verificar, pdfa, lote];
 const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
 const app = document.getElementById('app');
 
@@ -92,6 +93,7 @@ const KEYWORDS = {
   office: 'word excel docx xlsx documento planilla hoja de calculo convertir word pasar a pdf office libreoffice ods pasar word a pdf guardar como pdf',
   qr: 'qr codigo qr crear qr generar qr cartel afiche letrero ubicacion mapa direccion evento calendario logo color tarjeta de presentacion tarjeta de visita contacto vcard wifi clave wifi red whatsapp enlace link compartir informacion escanear codigo',
   leerqr: 'leer qr escanear qr lector qr que dice este qr abrir codigo qr seguro decodificar lector de codigos',
+  etiquetas: 'etiquetas etiqueta adhesiva stickers inventario equipos lista excel muchos qr distintos codigos rotular credenciales invitaciones activo fijo',
   lote: 'varios muchos todos a la vez lote masivo en grupo carpeta achicar varios numerar varios marca de agua varios contrasena varios',
   voz: 'voz leer en voz alta audio escuchar lector narrar hablar parlante oir dictar lectura',
 };
