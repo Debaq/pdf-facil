@@ -101,11 +101,16 @@ export function drawLogoPdf(page, image, x, y, size) {
   page.drawImage(image, { x: x + (size - w) / 2, y: y + (size - hh) / 2, width: w, height: hh });
 }
 
-/** Dibuja el QR en una página del PDF como rectángulos (vectorial: nítido a cualquier tamaño). `color`: PDFLib.rgb. */
+/**
+ * Dibuja el QR en una página del PDF (vectorial: nítido a cualquier tamaño). `color`: PDFLib.rgb.
+ * Todo el código es UNA sola figura: si cada fila fuera un rectángulo aparte, los visores (pdf.js) dejan
+ * rayitas claras entre filas y algunos lectores de QR ya no lo reconocen.
+ */
 export function drawQrPdf(page, mat, x, y, size, color = null) {
   const n = mat.length;
   const m = size / n;
-  const black = color || PDFLib.rgb(0, 0, 0);
+  const f = (v) => +v.toFixed(3);
+  let d = '';
   for (let r = 0; r < n; r++) {
     let c = 0;
     while (c < n) {
@@ -115,11 +120,12 @@ export function drawQrPdf(page, mat, x, y, size, color = null) {
       }
       let e = c;
       while (e < n && mat[r][e]) e++;
-      // +0.02 para que no queden rayitas blancas entre módulos al imprimir
-      page.drawRectangle({ x: x + c * m, y: y + size - (r + 1) * m, width: (e - c) * m + 0.02, height: m + 0.02, color: black });
+      d += `M${f(c * m)} ${f(r * m)}h${f((e - c) * m)}v${f(m)}h${f(-(e - c) * m)}z`;
       c = e;
     }
   }
+  // drawSvgPath: origen arriba a la izquierda (x, y + size) y el eje y hacia abajo, como en SVG.
+  page.drawSvgPath(d, { x, y: y + size, color: color || PDFLib.rgb(0, 0, 0), borderWidth: 0 });
 }
 
 /** Texto que la fuente estándar del PDF puede escribir (lo demás se cambia por "?"). */
