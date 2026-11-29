@@ -1615,3 +1615,35 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .qrt-prev { min-height: 200px; }
   .qrt-prev img { width: min(220px, 100%); }
 }
+
+/* Etiquetas con QR */
+.etq-in { max-width: 680px; margin: 0 auto; width: 100%; }
+.etq-paste { display: flex; flex-direction: column; gap: 8px; }
+.etq-paste h3, .etq-paste p { margin: 0; }
+.etq-area { width: 100%; min-height: 180px; font-family: ui-monospace, monospace; font-size: 0.95rem; resize: vertical; }
+.etq-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.etq-form, .etq-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.etq-side { position: sticky; top: 8px; }
+.etq-block { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 2px solid #e3e8ee; border-radius: 16px; background: #fff; }
+.etq-block h3, .etq-block p { margin: 0; }
+.etq-block .stamp-in, .etq-custom .stamp-in { width: 100%; }
+.etq-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
+.etq-check input { width: 22px; height: 22px; flex: none; accent-color: var(--tool); }
+.etq-check span { min-width: 0; overflow-wrap: anywhere; }
+.etq-chips { display: flex; flex-direction: column; gap: 4px; }
+.etq-chip { padding: 2px 10px; border-radius: 12px; background: #f1f5f9; }
+.etq-custom { display: flex; flex-direction: column; gap: 10px; }
+.etq-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.etq-prev { display: grid; place-items: center; min-height: 200px; padding: 10px; background: #e8edf2; border-radius: 14px; }
+.etq-sheet { display: block; width: 100%; max-width: 420px; height: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); background: #fff; }
+.etq-info { margin: 0; }
+.etq-warn { display: flex; flex-direction: column; gap: 8px; }
+.etq-warn[hidden] { display: none; }
+.etq-msg { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; font-weight: 700; font-size: 0.9rem; background: #fff7e0; color: #8a5a00; }
+.etq-msg.err { background: #fdeaea; color: #b42318; }
+.etq-msg .ico { width: 20px; height: 20px; flex: none; }
+@media (max-width: 760px) {
+  .etq-work { grid-template-columns: 1fr; gap: 16px; }
+  .etq-side { position: static; }
+  .etq-prev { min-height: 160px; }
+}
