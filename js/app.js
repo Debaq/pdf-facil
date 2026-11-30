@@ -43,26 +43,20 @@ import qr from './tools/qr.js';
 import leerqr from './tools/leerqr.js';
 import etiquetas from './tools/etiquetas.js';
 
-// El menú se muestra en grupos para que no sea una lista larga.
-const GROUPS = [
-  { title: 'Ver', tools: [ver] },
-  { title: 'Armar', tools: [juntar, ordenar, sacar] },
-  { title: 'Firmar y escribir', tools: [firmar, escribir, numerar, marca] },
-  { title: 'Convertir', tools: [fotos, office, pdfafoto, ocr] },
-  { title: 'Ajustar', tools: [achicar, recortar, clave] },
+// Todas las herramientas en una sola clasificación por lo que la persona quiere hacer (como iLovePDF o Smallpdf).
+// Arriba del menú hay botones para filtrar por tema; al abrir se ven solo las más usadas.
+const CATEGORIES = [
+  { id: 'ver', chip: 'Ver', title: 'Ver y leer', tools: [ver, voz, comparar] },
+  { id: 'organizar', chip: 'Organizar', title: 'Organizar', tools: [juntar, ordenar, sacar, partir, nup, igualar, indice] },
+  { id: 'firmar', chip: 'Firmar', title: 'Firmar y escribir', tools: [firmar, escribir, numerar, marca, encabezado, formulario, certificado, verificar] },
+  { id: 'convertir', chip: 'Convertir', title: 'Convertir', tools: [fotos, office, pdfafoto, ocr, texto, sacarfotos, escanear, pdfa] },
+  { id: 'mejorar', chip: 'Mejorar', title: 'Mejorar', tools: [achicar, recortar, limpiar, bn, reparar, lote] },
+  { id: 'seguridad', chip: 'Seguridad', title: 'Seguridad', tools: [clave, tapar, datos] },
+  { id: 'qr', chip: 'QR', title: 'Códigos QR', tools: [qr, leerqr, etiquetas] },
 ];
-// Herramientas menos usadas: en una sección plegable al final, para no recargar el menú.
-// Adentro van por temas, para que no sea una lista larga sin orden.
-const EXTRA_GROUPS = [
-  { title: 'Códigos QR', tools: [qr, leerqr, etiquetas] },
-  { title: 'Escanear e imprimir', tools: [escanear, limpiar, bn, nup, igualar] },
-  { title: 'Páginas y formularios', tools: [partir, encabezado, indice, formulario] },
-  { title: 'Privacidad y firmas', tools: [tapar, datos, certificado, verificar] },
-  { title: 'Sacar lo que tiene', tools: [texto, sacarfotos, voz, comparar] },
-  { title: 'Arreglar y archivar', tools: [reparar, pdfa, lote] },
-];
-const EXTRAS = EXTRA_GROUPS.flatMap((g) => g.tools);
-const TOOLS = [...GROUPS.flatMap((g) => g.tools), ...EXTRAS];
+// Las que se ven al abrir (filtro "Más usadas").
+const POPULAR = new Set([ver, juntar, ordenar, sacar, firmar, escribir, numerar, marca, fotos, office, pdfafoto, ocr, achicar, recortar, clave].map((t) => t.id));
+const TOOLS = CATEGORIES.flatMap((c) => c.tools);
 const app = document.getElementById('app');
 
 // Palabras que usa la gente para pedir cada cosa (sin tildes ni mayúsculas; se comparan normalizadas).
@@ -462,14 +456,39 @@ function menu() {
       b.title = on ? 'Quitar de mis favoritas' : 'Marcar como favorita';
     });
   };
-  const extras = h(
-    'details',
-    { class: 'tool-group extras', open: localStorage.getItem('pdffacil.extras') === '1' },
-    h('summary', { class: 'extras-summary' }, h('span', {}, 'Más herramientas'), h('small', {}, `${EXTRAS.length} más`), icon('flecha', 'extras-arrow')),
-    ...EXTRA_GROUPS.map((g) => h('section', { class: 'extras-sub' }, h('h3', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card)))),
+  // Filtro por tema. Se recuerda solo mientras la app está abierta: al volver a abrirla parte en "Más usadas".
+  const FILTERS = [{ id: 'usadas', chip: 'Más usadas' }, { id: 'todas', chip: 'Todas' }, ...CATEGORIES];
+  let filter = sessionStorage.getItem('pdffacil.filtro');
+  if (!FILTERS.some((f) => f.id === filter)) filter = 'usadas';
+  const chips = h(
+    'div',
+    { class: 'cat-chips', role: 'toolbar', 'aria-label': 'Ver herramientas por tema' },
+    FILTERS.map((f) => h('button', { class: 'cat-chip', type: 'button', 'data-f': f.id, onClick: () => setFilter(f.id, true) }, f.chip)),
   );
-  extras.addEventListener('toggle', () => localStorage.setItem('pdffacil.extras', extras.open ? '1' : '0'));
-  const groups = GROUPS.map((g) => h('section', { class: 'tool-group' }, h('h2', { class: 'group-title' }, g.title), h('div', { class: 'tool-grid' }, g.tools.map(card))));
+  const toolsArea = h('div', { class: 'tools-area' });
+  const section = (c, tools) => h('section', { class: 'tool-group' }, h('h2', { class: 'group-title' }, c.title), h('div', { class: 'tool-grid' }, tools.map(card)));
+  const drawTools = () => {
+    let parts;
+    if (filter === 'usadas') {
+      parts = CATEGORIES.map((c) => [c, c.tools.filter((t) => POPULAR.has(t.id))]).filter(([, l]) => l.length).map(([c, l]) => section(c, l));
+      parts.push(h('button', { class: 'all-tools-btn', type: 'button', onClick: () => setFilter('todas', true) }, h('span', {}, 'Ver todas las herramientas'), h('small', {}, `${TOOLS.length} en total`), icon('flecha', 'extras-arrow')));
+    } else if (filter === 'todas') parts = CATEGORIES.map((c) => section(c, c.tools));
+    else parts = [section(CATEGORIES.find((c) => c.id === filter), CATEGORIES.find((c) => c.id === filter).tools)];
+    toolsArea.replaceChildren(...parts);
+    shortcuts.hidden = !(filter === 'usadas' || filter === 'todas');
+  };
+  const setFilter = (id, user) => {
+    filter = id;
+    try { sessionStorage.setItem('pdffacil.filtro', id); } catch {}
+    chips.querySelectorAll('.cat-chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === id)));
+    drawTools();
+    if (user) {
+      const on = chips.querySelector(`[data-f="${id}"]`);
+      on.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+      // Si los botones quedaron pegados arriba, volver al comienzo de la lista.
+      if (chips.getBoundingClientRect().top <= 1) toolsArea.scrollIntoView({ block: 'start' });
+    }
+  };
   // Atajos
   const shortcuts = h(
     'section',
@@ -489,9 +508,10 @@ function menu() {
     ),
   );
   const recents = recentsSection();
-  // Orden: recientes, herramientas principales, atajos y al final "Más herramientas" (la portada no se recarga).
+  // Orden: recientes, favoritas, filtro por tema, herramientas y atajos.
   drawFavs();
-  const body = h('div', { class: 'menu-body' }, recents, favSec, ...groups, shortcuts, extras);
+  setFilter(filter, false);
+  const body = h('div', { class: 'menu-body' }, recents, favSec, chips, toolsArea, shortcuts);
   // Buscador
   const results = h('div', { class: 'search-results', hidden: true, 'aria-live': 'polite' });
   const input = h('input', { class: 'input search-input', type: 'search', placeholder: 'Ej: unir, firmar, achicar…', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': '¿Qué quieres hacer?' });
@@ -505,7 +525,7 @@ function menu() {
     results.replaceChildren(
       ...(found.length
         ? [h('p', { class: 'muted small search-hint' }, found.length === 1 ? 'Encontré esto (Enter lo abre):' : 'Encontré esto (Enter abre el primero):'), h('div', { class: 'tool-grid' }, found.map((t, i) => { const c = card(t); if (i === 0) c.querySelector('.tool-card').classList.add('best'); return c; }))]
-        : [h('div', { class: 'search-empty' }, h('p', {}, h('strong', {}, 'No encontré nada con eso.')), h('p', { class: 'muted' }, 'Prueba con otra palabra, por ejemplo: "unir", "firmar", "achicar", "foto" o "clave". También puedes mirar todas las herramientas.'), h('button', { class: 'btn btn-soft', onClick: () => { input.value = ''; doSearch(); input.focus(); } }, 'Ver todas las herramientas'))]),
+        : [h('div', { class: 'search-empty' }, h('p', {}, h('strong', {}, 'No encontré nada con eso.')), h('p', { class: 'muted' }, 'Prueba con otra palabra, por ejemplo: "unir", "firmar", "achicar", "foto" o "clave". También puedes mirar todas las herramientas.'), h('button', { class: 'btn btn-soft', onClick: () => { input.value = ''; setFilter('todas', false); doSearch(); } }, 'Ver todas las herramientas'))]),
     );
   };
   input.addEventListener('input', doSearch);

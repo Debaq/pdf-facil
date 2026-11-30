@@ -149,16 +149,19 @@ button { font: inherit; color: inherit; }
 .tool-card-icon { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 18px; background: color-mix(in srgb, var(--tool) 13%, white); color: var(--tool); }
 .tool-card-icon .ico { width: 34px; height: 34px; }
 .tool-card.off { opacity: 0.4; filter: grayscale(0.6); }
-.extras { margin-top: 30px; }
-.extras-summary { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 18px; background: var(--card); border: 2px dashed var(--line); cursor: pointer; list-style: none; font-weight: 800; font-size: 1.1rem; }
-.extras-summary::-webkit-details-marker { display: none; }
-.extras-summary small { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
-.extras-summary:hover { border-color: #c9bcb1; }
-.extras-arrow { margin-left: auto; transition: transform 0.2s; color: var(--muted); }
-.extras[open] .extras-arrow { transform: rotate(90deg); }
-.extras[open] .extras-summary { margin-bottom: 14px; }
-.extras-sub + .extras-sub { margin-top: 20px; }
-.extras-sub .group-title { font-size: 0.85rem; }
+.all-tools-btn { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 22px; padding: 16px 20px; border-radius: 18px; background: var(--card); border: 2px dashed var(--line); cursor: pointer; font: inherit; font-weight: 800; font-size: 1.1rem; color: inherit; text-align: left; }
+.all-tools-btn small { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
+.all-tools-btn:hover { border-color: #c9bcb1; }
+.extras-arrow { margin-left: auto; color: var(--muted); }
+/* Filtro por tema: una fila de botones que se desliza y queda pegada arriba al bajar */
+.cat-chips { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; margin: 22px -20px 0; padding: 10px 20px; overflow-x: auto; scrollbar-width: none; background: var(--bg); }
+.cat-chips::-webkit-scrollbar { display: none; }
+.cat-chip { flex: none; min-height: 42px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer; white-space: nowrap; }
+.cat-chip:hover { border-color: #c9bcb1; }
+.cat-chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.cat-chip:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.tools-area > .tool-group:first-child { margin-top: 10px; }
+.tools-area { scroll-margin-top: 62px; }
 .continue-btn { width: 100%; margin-top: 4px; }
 .tool-card-text { display: flex; flex-direction: column; min-width: 0; }
 .tool-card strong { font-size: 1.22rem; }
@@ -1259,8 +1262,9 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .tool-card-icon .ico { width: 26px; height: 26px; }
   .tool-card strong { font-size: 1.05rem; }
   .tool-card small { font-size: 0.88rem; }
-  .extras { margin-top: 20px; }
-  .extras-summary { padding: 10px 16px; font-size: 1rem; }
+  .all-tools-btn { margin-top: 16px; padding: 10px 16px; font-size: 1rem; }
+  .cat-chips { margin-top: 14px; padding-top: 8px; padding-bottom: 8px; }
+  .cat-chip { min-height: 36px; font-size: 0.9rem; }
   .big-choice { padding: 16px 20px; gap: 14px; }
   .big-choice .ico { width: 34px; height: 34px; }
   .big-choice strong { font-size: 1.2rem; }
@@ -1692,4 +1696,14 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
   .etq-work { grid-template-columns: 1fr; gap: 16px; }
   .etq-side { position: static; }
   .etq-prev { min-height: 160px; }
+}
+
+/* Menú en celular: tarjetas chicas en dos columnas (ícono y nombre, sin la descripción) para ver el doble sin bajar */
+@media (max-width: 600px) {
+  .tools-area .tool-grid, .fav-group .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tools-area .tool-wrap > .tool-card, .fav-group .tool-wrap > .tool-card { flex-direction: column; justify-content: flex-start; gap: 6px; padding: 12px 8px 10px; text-align: center; min-height: 92px; }
+  .tools-area .tool-card-text, .fav-group .tool-card-text { align-items: center; }
+  .tools-area .tool-card strong, .fav-group .tool-card strong { font-size: 0.95rem; line-height: 1.2; overflow-wrap: anywhere; }
+  .tools-area .tool-card small, .fav-group .tool-card small { display: none; }
+  .tools-area .fav-btn, .fav-group .fav-btn { top: 0; right: 0; width: 40px; height: 40px; }
 }

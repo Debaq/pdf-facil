@@ -8,7 +8,11 @@ Los PDF **nunca se suben a ningún servidor**: todo se procesa en el navegador.
 
 ## Qué hace
 
-El menú está en 4 grupos:
+El menú tiene una fila de botones para filtrar por tema: **Más usadas** (lo que se ve al abrir, las 15 de esta primera
+tabla), **Todas** y Ver, Organizar, Firmar, Convertir, Mejorar, Seguridad y QR. Cada herramienta está en un solo tema.
+En el celular las tarjetas van en dos columnas, solo con ícono y nombre. Arriba quedan Recientes, Mis favoritas y el buscador.
+
+Las más usadas:
 
 | Grupo | Herramienta | Qué hace |
 |---|---|---|
@@ -28,7 +32,7 @@ El menú está en 4 grupos:
 | | Recortar márgenes | Recuadro con asas sobre la hoja, "Quitar bordes blancos solo", igual en todas o cada página distinta |
 | | Contraseña | Si el PDF tiene contraseña, la quita (sabiéndola); si no, le pone una (AES-256) |
 
-**Más herramientas** (sección plegable al final del menú, para no recargar la pantalla principal):
+**Las demás** (se ven en "Todas" o en su tema):
 
 | Herramienta | Qué hace |
 |---|---|
