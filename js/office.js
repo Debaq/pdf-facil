@@ -392,7 +392,8 @@ function collect(root) {
         const r = rects[0];
         if (r.w > 1 && r.h > 1) {
           items.push({ t: 'img', zone, x: r.x, y: r.y, w: r.w, h: r.h, src: el.currentSrc || el.src, el });
-          blocks.push({ zone, top: r.y, bottom: r.y + r.h });
+          // las fotos flotantes no empujan el texto: no cuentan para cortar páginas
+          if (!el.closest('[data-pf-float]')) blocks.push({ zone, top: r.y, bottom: r.y + r.h });
         }
         return;
       }
@@ -442,6 +443,82 @@ async function attachImages(pdf, items) {
   for (const it of items) if (it.t === 'img') it.emb = await pdf.embedImage(it.src);
 }
 
+// ---------- Fotos flotantes (timbres, firmas, logos) ----------
+// docx-preview corre las fotos flotantes desde el párrafo aunque en Word se midan desde la hoja o el margen
+// (un timbre en el pie quedaba fuera de la hoja; un logo del encabezado, corrido). Se lee el .docx para saber
+// desde dónde se mide cada una, si va detrás del texto, y se ubican donde van en la hoja.
+const EMU = 9525; // 1 px CSS
+const WP_NS = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+async function floatingAnchors(buf) {
+  const out = new Map(); // base64 de la foto -> [cómo va cada vez que aparece]
+  if (!window.JSZip) return out;
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(buf);
+  } catch {
+    return out;
+  }
+  const parts = Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n));
+  for (const name of parts) {
+    const xml = new DOMParser().parseFromString(await zip.file(name).async('string'), 'application/xml');
+    const anchors = [...xml.getElementsByTagNameNS(WP_NS, 'anchor'), ...xml.getElementsByTagNameNS(WP_NS, 'inline')];
+    if (!xml.getElementsByTagNameNS(WP_NS, 'anchor').length) continue;
+    const relsFile = zip.file(name.replace(/^word\/(.*)$/, 'word/_rels/$1.rels'));
+    if (!relsFile) continue;
+    const rels = new DOMParser().parseFromString(await relsFile.async('string'), 'application/xml');
+    const target = new Map([...rels.getElementsByTagName('Relationship')].map((r) => [r.getAttribute('Id'), r.getAttribute('Target')]));
+    for (const a of anchors) {
+      const blip = [...a.getElementsByTagName('*')].find((e) => e.localName === 'blip');
+      const t = blip && target.get(blip.getAttributeNS(R_NS, 'embed'));
+      if (!t) continue;
+      const media = zip.file(new URL(t, `http://x/${name}`).pathname.slice(1));
+      if (!media) continue;
+      const axis = (tag) => {
+        const p = a.getElementsByTagNameNS(WP_NS, tag)[0];
+        if (!p) return null;
+        const off = p.getElementsByTagNameNS(WP_NS, 'posOffset')[0];
+        const al = p.getElementsByTagNameNS(WP_NS, 'align')[0];
+        return { rel: p.getAttribute('relativeFrom') || 'page', off: off ? parseInt(off.textContent, 10) / EMU : 0, align: al ? al.textContent.trim() : null };
+      };
+      const ext = a.getElementsByTagNameNS(WP_NS, 'extent')[0];
+      const key = await media.async('base64');
+      if (!out.has(key)) out.set(key, []);
+      out.get(key).push({
+        inline: a.localName === 'inline', // en la línea del texto: docx-preview ya la deja bien
+        free: a.getElementsByTagNameNS(WP_NS, 'wrapNone').length > 0, // delante o detrás del texto, sin ajuste
+        behind: a.getAttribute('behindDoc') === '1',
+        part: /header/.test(name) ? 'h' : /footer/.test(name) ? 'f' : 'b',
+        h: axis('positionH'),
+        v: axis('positionV'),
+        w: ext ? parseInt(ext.getAttribute('cx'), 10) / EMU : 0,
+        hh: ext ? parseInt(ext.getAttribute('cy'), 10) / EMU : 0,
+      });
+    }
+  }
+  return out;
+}
+
+/** Posición (px desde la esquina de la hoja) de una foto flotante; null si se mide desde el párrafo. */
+function anchorPos(info, w, h, page) {
+  const { PW, PH, ml, mr, mt, mb } = page;
+  const place = (ax, size, start, end, full) => {
+    if (!ax) return null;
+    let box;
+    if (ax.rel === 'page') box = [0, full];
+    else if (ax.rel === 'margin' || ax.rel === 'column') box = [start, full - end];
+    else if (ax.rel === 'leftMargin' || ax.rel === 'topMargin' || ax.rel === 'insideMargin') box = [0, start];
+    else if (ax.rel === 'rightMargin' || ax.rel === 'bottomMargin' || ax.rel === 'outsideMargin') box = [full - end, full];
+    else return null; // paragraph, line, character: docx-preview ya lo deja cerca
+    if (ax.align === 'center') return (box[0] + box[1] - size) / 2;
+    if (ax.align === 'right' || ax.align === 'bottom' || ax.align === 'outside') return box[1] - size;
+    if (ax.align) return box[0];
+    return box[0] + ax.off;
+  };
+  return { x: place(info.h, w, ml, mr, PW), y: place(info.v, h, mt, mb, PH) };
+}
+
 function makeHost() {
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
@@ -454,6 +531,7 @@ function makeHost() {
 export async function wordToPdf(file, { size = 'doc', onProgress } = {}) {
   const [docx, buf] = await Promise.all([loadDocx(), file.arrayBuffer()]);
   if (new Uint8Array(buf, 0, 2).join() !== '80,75') throw new UserError(`"${file.name}" no parece un documento de Word (.docx).`);
+  const floats = await floatingAnchors(buf.slice(0)).catch(() => new Map());
   const host = makeHost();
   try {
     try {
@@ -478,6 +556,29 @@ export async function wordToPdf(file, { size = 'doc', onProgress } = {}) {
       }
     }
     materializePseudo(host);
+    // fotos sin ajuste (caja de 0×0): el navegador estira la línea hasta el pie de la foto; un membrete de hoja
+    // completa en el encabezado lo dejaba más alto que la hoja (y salían miles de hojas en blanco)
+    for (const img of host.querySelectorAll('div > img')) {
+      const d = img.parentElement;
+      if (d.style.width === '0px' && d.style.height === '0px') d.style.verticalAlign = 'top';
+    }
+    const floatInfo = [];
+    if (floats.size) {
+      for (const img of host.querySelectorAll('img')) {
+        const d = img.parentElement;
+        const list = d?.tagName === 'DIV' && floats.get((img.getAttribute('src') || '').split(',')[1]);
+        if (!list) continue;
+        // la misma foto puede estar varias veces: se distingue por el tamaño y por si va sin ajuste (caja de 0×0)
+        const free = d.style.width === '0px' && d.style.height === '0px';
+        const iw = parseFloat(img.style.width) || 0;
+        const ih = parseFloat(img.style.height) || 0;
+        const near = (x) => x.free === free && Math.abs(x.w - iw) < 2 && Math.abs(x.hh - ih) < 2;
+        const info = list.find(near) || list.find((x) => x.free === free && !x.inline);
+        if (!info || info.inline) continue;
+        if (info.free) d.dataset.pfFloat = '1'; // no ocupa lugar en el texto
+        img.dataset.pfFloat = String(floatInfo.push(info) - 1);
+      }
+    }
     await Promise.all([...host.querySelectorAll('img')].map((i) => i.decode?.().catch(() => {})));
     await document.fonts?.ready;
     await nextFrame();
@@ -495,6 +596,29 @@ export async function wordToPdf(file, { size = 'doc', onProgress } = {}) {
       const mb = parseFloat(cs.paddingBottom) || 0;
       const mt = parseFloat(cs.paddingTop) || 0;
       const { items, blocks } = collect(sec);
+      const geo = { PW, PH, ml: parseFloat(cs.paddingLeft) || 0, mr: parseFloat(cs.paddingRight) || 0, mt, mb };
+      for (const it of items) {
+        if (it.t !== 'img' || !it.el.dataset.pfFloat) continue;
+        const info = floatInfo[+it.el.dataset.pfFloat];
+        const pos = anchorPos(info, it.w, it.h, geo);
+        if (info.part === 'b' && !info.free) {
+          // en el cuerpo con el texto alrededor: docx-preview la deja en la línea y el texto sigue después;
+          // solo se corre de lado si está sola en su párrafo (si no, quedaría encima de las letras)
+          const par = it.el.closest('p');
+          if (pos.x !== null && par && !par.textContent.trim()) it.x = pos.x;
+          continue;
+        }
+        if (pos.x !== null) it.x = pos.x;
+        if (pos.y === null) {
+          // alto medido desde el párrafo: en el encabezado o pie igual va detrás del texto, como en Word
+          if (info.part !== 'b') it.back = true;
+          continue;
+        }
+        it.at = it.y; // dónde está el párrafo que la sostiene (para saber en qué hoja va)
+        it.y = pos.y;
+        it.zone = info.part === 'b' ? 'pb' : 'p';
+        it.back = info.part !== 'b' || info.behind;
+      }
       await attachImages(pdf, items);
       const art = sec.querySelector(':scope > article');
       const foot = sec.querySelector(':scope > footer');
@@ -511,16 +635,30 @@ export async function wordToPdf(file, { size = 'doc', onProgress } = {}) {
       }
       const body = blocks.filter((b) => b.zone === 'b');
       const bodyEnd = body.reduce((a, b) => Math.max(a, b.bottom), artTop);
-      const wins = paginate(body, artTop, bodyEnd, () => limit - artTop);
-      const hdr = items.filter((i) => i.zone === 'h');
-      const ftr = items.filter((i) => i.zone === 'f');
+      // si el encabezado o el pie dejan poco lugar, igual se usa al menos un tercio de la hoja
+      const wins = paginate(body, artTop, bodyEnd, () => Math.max(limit - artTop, PH / 3));
+      const hdr = items.filter((i) => i.zone === 'h' && !i.back);
+      const ftr = items.filter((i) => i.zone === 'f' && !i.back);
+      const hdrBack = items.filter((i) => i.zone === 'h' && i.back);
+      const ftrBack = items.filter((i) => i.zone === 'f' && i.back);
       const bod = items.filter((i) => i.zone === 'b');
-      for (const w of wins) {
+      const fixed = items.filter((i) => i.zone === 'p');
+      const fixedBody = items.filter((i) => i.zone === 'pb');
+      for (const [wi, w] of wins.entries()) {
         const pg = pdf.addPage(PW * PT, PH * PT);
+        // fotos fijas en la hoja: las del encabezado o pie van en todas y detrás de todo (como en Word);
+        // las del cuerpo, en la hoja de su párrafo, detrás o delante del texto según estén marcadas
+        const last = wi === wins.length - 1;
+        const here = fixedBody.filter((i) => (wi === 0 || i.at >= wins[wi - 1].to) && (last || i.at < w.to));
+        await pdf.draw(pg, fixed, -1e9, 1e9, { dy: 0 });
+        await pdf.draw(pg, hdrBack, -1e9, 1e9, { dy: 0 });
+        await pdf.draw(pg, ftrBack, -1e9, 1e9, { dy: footDy });
         await pdf.draw(pg, hdr, -1e9, 1e9, { dy: 0 });
         // el pie queda abajo de cada hoja
         await pdf.draw(pg, ftr, -1e9, 1e9, { dy: footDy });
+        await pdf.draw(pg, here.filter((i) => i.back), -1e9, 1e9, { dy: 0 });
         await pdf.draw(pg, bod, w.from, w.to, { dy: artTop - w.from });
+        await pdf.draw(pg, here.filter((i) => !i.back), -1e9, 1e9, { dy: 0 });
         pages++;
       }
     }
