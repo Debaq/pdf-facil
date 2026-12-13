@@ -1151,7 +1151,25 @@ button.tool-card { width: 100%; font: inherit; color: inherit; text-align: left;
 .vz.book.chrome .vz-booktop, .vz.book.chrome .vz-bookbottom { display: flex; }
 .vz-booktop, .vz-bookbottom { position: absolute; z-index: 4; left: 0; right: 0; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; box-shadow: var(--shadow-lg); animation: vz-fade 0.15s ease-out; }
 .vz-booktop { top: 0; padding-top: max(8px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); }
-.vz-bookbottom { bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); gap: 14px; }
+.vz-bookbottom { bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); flex-direction: column; align-items: stretch; gap: 6px; }
+.vz-bookrow { display: flex; align-items: center; gap: 8px 14px; }
+.vz-bookopts { flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* Modo libro, vista de texto: el texto se reparte en pantallas del ancho de la vista */
+.vz.book { --fg: #1f1a17; }
+.vz.book[data-theme="sepia"] { --fg: #433422; }
+.vz.book[data-theme="noche"] { --fg: #cfcfd4; }
+.vz-flow { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: var(--paper); color: var(--fg); }
+.vz.book.flow .vz-foot { z-index: 2; }
+.vz-flow-in { height: 100%; column-fill: auto; font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif; font-size: 19px; line-height: 1.6; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+.vz-flow-in p { margin: 0 0 0.8em; orphans: 2; widows: 2; }
+.vz-flow-in .vz-flow-h { margin: 0.5em 0 0.6em; font-size: 1.25em; line-height: 1.3; font-weight: 700; break-after: avoid; }
+.vz-flow-in .vz-flow-wait { font-family: inherit; color: var(--ink); text-align: center; margin-top: 30%; }
+.vz-flow-fig { position: relative; margin: 0 auto 0.8em; break-inside: avoid; }
+.vz-flow-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.vz.book[data-theme="sepia"] .vz-flow-img { mix-blend-mode: multiply; }
+.vz.book[data-theme="noche"] .vz-flow-img { filter: invert(0.9) hue-rotate(180deg); }
+::highlight(vz-hit) { background-color: #fde047; color: #1f1a17; }
+::highlight(vz-hit-cur) { background-color: #fb923c; color: #1f1a17; }
 .vz.book[data-theme="noche"] :is(.vz-booktop, .vz-bookbottom) { background: #232326; color: #e8e8ea; border-color: #37373b; }
 .vz-booktop .icon-btn { border: 2px solid var(--line); background: #fff; flex: none; }
 .vz-booktop .btn { flex: none; }

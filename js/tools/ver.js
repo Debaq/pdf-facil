@@ -3,6 +3,7 @@
 import { h, icon, download, toast, nextFrame } from '../util.js';
 import { openPdf, NeedsPassword, lazyThumb, renderPage, pageTextItems, TextLayer } from '../pdf.js';
 import { rectToView } from '../viewer.js';
+import { pageLines } from '../textopdf.js';
 import { dropZone, busy, showError, modal, shareButton } from '../ui.js';
 
 const MIN_S = 0.15; // px de pantalla por punto PDF (zoom mínimo ~ 11 %)
@@ -13,6 +14,9 @@ const COLOR = '#0f766e';
 const POS_KEY = 'pdffacil.ver.libros'; // por archivo: página donde se quedó leyendo en modo libro
 const THEME_KEY = 'pdffacil.ver.tema';
 const TWO_KEY = 'pdffacil.ver.dos';
+const VIEW_KEY = 'pdffacil.ver.vista'; // modo libro: 'texto' (se acomoda a la pantalla) o 'pagina' (la hoja tal cual)
+const FONT_KEY = 'pdffacil.ver.letra';
+const CHUNK = 8; // la vista de texto se arma de a tramos de 8 páginas del PDF
 const THEMES = { claro: 'Claro', sepia: 'Sepia', noche: 'Noche' };
 const BOOK_FOOT = 22; // alto reservado abajo para "Página 12 de 300"
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -42,6 +46,53 @@ function foldText(s) {
     out += n.length === 1 ? n : c;
   }
   return out;
+}
+
+/**
+ * Párrafos de una página para la vista de texto del modo libro. Corta por espacio vertical, cambio de tamaño de letra,
+ * sangría de primera línea, línea anterior corta que termina en punto, o viñetas. Quita los números de página sueltos.
+ */
+function flowParas(lines, pageH, body) {
+  const NUM = /^[\s\-–—·|]*(p[áa]g(ina|\.)?\s*)?\d{1,4}([\s\-–—·|]*(de|\/)\s*\d{1,4})?[\s\-–—·|]*$/i;
+  lines = lines.filter((l) => !((l.box.y < pageH * 0.08 || l.box.y + l.box.h > pageH * 0.92) && NUM.test(l.text)));
+  if (!lines.length) return [];
+  const xs = lines.map((l) => l.box.x).sort((a, b) => a - b);
+  const ends = lines.map((l) => l.box.x + l.box.w).sort((a, b) => a - b);
+  const left = xs[Math.floor(xs.length * 0.1)];
+  const right = ends[Math.floor(ends.length * 0.9)];
+  const paras = [];
+  let cur = null;
+  let prev = null;
+  for (const ln of lines) {
+    let cut = !cur;
+    if (prev && !cut) {
+      const gap = prev.y - ln.y;
+      const dx = ln.box.x - prev.box.x;
+      const prevShort = prev.box.x + prev.box.w < right - 0.12 * (right - left);
+      cut =
+        gap > 1.55 * prev.size ||
+        gap < -2 ||
+        Math.abs(ln.size - prev.size) > 0.15 * prev.size ||
+        (dx > 0.6 * ln.size && dx < 6 * ln.size) ||
+        (prevShort && /[.!?:;…»”"')\]]$/.test(prev.text)) ||
+        /^([•▪●◦■□–—*-]|\d{1,3}[.)]|[a-zA-Z][.)])\s/.test(ln.text);
+    }
+    if (cut) {
+      cur = { lines: [ln] };
+      paras.push(cur);
+    } else cur.lines.push(ln);
+    prev = ln;
+  }
+  return paras.map((pa) => {
+    let text = '';
+    for (const ln of pa.lines) {
+      if (!text) text = ln.text;
+      else if (/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]-$/.test(text) && /^[a-záéíóúüñ]/.test(ln.text)) text = text.slice(0, -1) + ln.text;
+      else text += ' ' + ln.text;
+    }
+    const size = pa.lines.map((l) => l.size).sort((a, b) => a - b)[pa.lines.length >> 1];
+    return { text, heading: body > 0 && size >= body * 1.15 && text.length <= 140 };
+  });
 }
 
 /** Pide la contraseña en una ventana. Devuelve el texto escrito o null si cancela. */
@@ -156,6 +207,8 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   let twoPref = lsGet(TWO_KEY) === '1';
   let theme = THEMES[lsGet(THEME_KEY)] ? lsGet(THEME_KEY) : 'claro';
   let chromeTimer;
+  let lastWheelFlip = 0;
+  let swipe = null; // modo libro: deslizar con un dedo pasa de hoja
   const bookId = `${file.name}|${file.size}|${src.numPages}`;
   let shown = []; // páginas a la vista en modo libro
 
@@ -224,6 +277,28 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   const side = h('aside', { class: 'vz-side', hidden: true }, h('div', { class: 'vz-tabs', role: 'tablist' }, tabThumbs, tabOutline), thumbsList, outlineList);
   const sideBack = h('div', { class: 'vz-side-back', hidden: true, onClick: () => toggleSide(false) });
 
+  // Modo libro, vista de texto: el texto del PDF reacomodado a la pantalla, con letra del tamaño que se quiera
+  const lastChunk = Math.floor((N - 1) / CHUNK);
+  const flowIn = h('div', { class: 'vz-flow-in', lang: 'es' });
+  const flowEl = h('div', { class: 'vz-flow', hidden: true }, flowIn);
+  let flow = false;
+  let viewPref = lsGet(VIEW_KEY) === 'pagina' ? 'pagina' : 'texto';
+  let fontPx = clamp(Number(lsGet(FONT_KEY)) || 19, 13, 44);
+  let fChunk = -1; // tramo cargado
+  let fCol = 0; // pantalla que se ve dentro del tramo
+  let fCols = 1;
+  let fStep = 1; // ancho de una pantalla
+  let fToken = 0;
+  let fBusy = false;
+  let fAnchors = []; // dónde empieza cada página del PDF: { p, col }
+  let fFigs = []; // páginas sin texto, que se muestran como imagen: [caja, página]
+  let fRanges = []; // coincidencias de la búsqueda en el texto
+  let lastQ = '';
+  const linesCache = [];
+  const viewBtn = h('button', { class: 'btn btn-soft btn-sm vz-view-btn', type: 'button', title: 'Cambiar entre el texto acomodado a la pantalla y la hoja tal como es', onClick: () => { setView(flow ? 'pagina' : 'texto'); setChrome(true); } }, 'Ver hoja original');
+  const fontMinus = h('button', { class: 'btn btn-soft btn-sm vz-font-minus', type: 'button', title: 'Letra más chica', 'aria-label': 'Letra más chica', onClick: () => setFont(-2) }, 'A−');
+  const fontPlus = h('button', { class: 'btn btn-soft btn-sm vz-font-plus', type: 'button', title: 'Letra más grande', 'aria-label': 'Letra más grande', onClick: () => setFont(2) }, 'A+');
+
   // Controles del modo libro (aparecen al tocar el centro de la hoja)
   const themeBtn = h('button', { class: 'btn btn-soft btn-sm vz-theme-btn', type: 'button', title: 'Cambiar el color del papel', onClick: () => setTheme(Object.keys(THEMES)[(Object.keys(THEMES).indexOf(theme) + 1) % 3]) }, `Fondo: ${THEMES[theme]}`);
   const twoBtn = h('button', { class: 'btn btn-soft btn-sm vz-two-btn vz-desk', type: 'button', 'aria-pressed': String(twoPref), hidden: N < 3, onClick: () => { twoPref = !twoPref; lsSet(TWO_KEY, twoPref ? '1' : '0'); twoBtn.setAttribute('aria-pressed', String(twoPref)); bookFit('page'); } }, 'Dos páginas');
@@ -234,12 +309,10 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
     h('span', { class: 'vz-book-title' }, file.name.replace(/\.pdf$/i, '')),
     btn('vz-book-index', 'panel', 'Índice y miniaturas', () => { setChrome(false); toggleSide(); }),
     btn('vz-book-search', 'buscar', 'Buscar en el libro', () => { setChrome(false); toggleSearch(true); }),
-    twoBtn,
-    themeBtn,
   );
   const slider = h('input', { class: 'vz-slider', type: 'range', min: '1', max: String(N), value: '1', 'aria-label': 'Avanzar por el libro' });
   const sliderLabel = h('span', { class: 'vz-slider-label' });
-  const bookBottom = h('div', { class: 'vz-bookbottom' }, slider, sliderLabel);
+  const bookBottom = h('div', { class: 'vz-bookbottom' }, h('div', { class: 'vz-bookrow' }, slider, sliderLabel), h('div', { class: 'vz-bookrow vz-bookopts' }, viewBtn, fontMinus, fontPlus, twoBtn, themeBtn));
   const foot = h('div', { class: 'vz-foot', hidden: true });
   const pageLabel = (n) => `Página ${n} de ${N} · ${Math.round((n / N) * 100)} %`;
   slider.addEventListener('input', () => { sliderLabel.textContent = pageLabel(Number(slider.value)); setChrome(true); });
@@ -256,7 +329,7 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
     themeBtn.textContent = `Fondo: ${THEMES[name]}`;
     setChrome(true);
   }
-  const stage = h('div', { class: 'vz-stage' }, scroller, navPrev, navNext, foot);
+  const stage = h('div', { class: 'vz-stage' }, scroller, flowEl, navPrev, navNext, foot);
   const body = h('div', { class: 'vz-body' }, side, sideBack, stage);
   const el = h('div', { class: 'vz', style: { '--tool': COLOR, '--vz-pad': `${PAD}px`, '--vz-gap': `${GAP}px` } }, bar, menu, searchBar, body, bookTop, bookBottom);
   el.dataset.theme = theme;
@@ -408,7 +481,10 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
       foot.hidden = false;
       bookFit('page');
       setChrome(true, true);
+      if (viewPref === 'texto') setView('texto', false);
+      else syncViewUi();
     } else {
+      flowOff();
       savePos(bookId, cur, false);
       setChrome(false);
       foot.hidden = true;
@@ -423,20 +499,284 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   /** Avanza o retrocede: una página en la columna, una hoja en modo libro. */
   function step(d) {
     if (!book) return goPage(cur + d);
+    if (flow) return flowStep(d);
     const p = pagesOf(spreadOf(cur - 1) + d);
     if (p.length) goPage(p[0] + 1);
   }
 
+  // ---------- Modo libro: vista de texto ----------
+  const colOf = (left, base) => Math.max(0, Math.round((left - base) / fStep));
+  const anchorCol = (p) => fAnchors.find((a) => a.p === p)?.col ?? 0;
+
+  /** Arma los párrafos de un tramo. Un párrafo cortado por el salto de página se vuelve a unir. */
+  async function flowNodes(c) {
+    const from = c * CHUNK;
+    const to = Math.min(N, from + CHUNK);
+    const pages = [];
+    const weight = new Map();
+    for (let i = from; i < to; i++) {
+      const lines = (linesCache[i] ||= await pageLines(src, i + 1).catch(() => []));
+      for (const l of lines) {
+        const k = Math.round(l.size * 2) / 2;
+        weight.set(k, (weight.get(k) || 0) + l.text.length);
+      }
+      pages.push(lines);
+    }
+    const body = [...weight.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
+    const nodes = [];
+    const figs = [];
+    let last = null;
+    pages.forEach((lines, k) => {
+      const i = from + k;
+      const anc = h('span', { class: 'vz-anc', 'data-p': String(i) });
+      const paras = flowParas(lines, vps[i].height, body);
+      if (paras.reduce((n, p) => n + p.text.length, 0) < 15) {
+        // Página sin texto (tapa, lámina, escaneo): se muestra la hoja como imagen
+        const fig = h('div', { class: 'vz-flow-fig' }, anc);
+        nodes.push(fig);
+        figs.push([fig, i]);
+        last = null;
+        return;
+      }
+      paras.forEach((p, j) => {
+        if (j === 0 && last && !last.heading && !p.heading && !/[.!?:…»”"]$/.test(last.text) && /^[a-záéíóúüñ]/.test(p.text)) {
+          const hyphen = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]-$/.test(last.text);
+          if (hyphen) last.el.lastChild.data = last.el.lastChild.data.slice(0, -1);
+          last.el.append(anc, (hyphen ? '' : ' ') + p.text);
+          last.text = p.text;
+          return;
+        }
+        const node = h(p.heading ? 'h3' : 'p', { class: p.heading ? 'vz-flow-h' : 'vz-flow-p' }, j === 0 ? anc : null, p.text);
+        nodes.push(node);
+        last = { el: node, text: p.text, heading: p.heading };
+      });
+    });
+    return { nodes, figs };
+  }
+
+  /** Mide la pantalla y reparte el texto en pantallas (columnas del ancho de la vista). */
+  function flowLayout() {
+    const cw = flowEl.clientWidth;
+    const padX = Math.round(Math.max(compact ? 20 : 32, (cw - 700) / 2));
+    const W = cw - 2 * padX;
+    const Hc = flowEl.clientHeight - 30 - 44;
+    flowEl.style.padding = `30px ${padX}px 44px`;
+    flowIn.style.columnWidth = `${W}px`;
+    flowIn.style.columnGap = `${2 * padX}px`;
+    flowIn.style.fontSize = `${fontPx}px`;
+    for (const [fig, i] of fFigs) {
+      const r = vps[i].width / vps[i].height;
+      const w = Math.max(40, Math.min(W, (Hc - 4) * r));
+      fig.style.width = `${w}px`;
+      fig.style.height = `${w / r}px`;
+    }
+    fStep = cw || 1;
+    fCols = Math.max(1, Math.round((flowIn.scrollWidth + 2 * padX) / fStep));
+    const base = flowIn.getBoundingClientRect().left;
+    fAnchors = [...flowIn.querySelectorAll('.vz-anc')].map((a) => ({ p: Number(a.dataset.p), col: colOf(a.getBoundingClientRect().left, base) }));
+  }
+
+  function flowShow(col) {
+    fCol = clamp(col, 0, fCols - 1);
+    flowIn.style.transform = `translateX(${-fCol * fStep}px)`;
+    let p = fChunk * CHUNK;
+    for (const a of fAnchors) if (a.col <= fCol) p = Math.max(p, a.p);
+    cur = p + 1;
+    onPageChange();
+  }
+
+  async function flowLoad(c, where = {}) {
+    const my = ++fToken;
+    fBusy = true;
+    try {
+      if (fChunk < 0) flowIn.replaceChildren(h('p', { class: 'vz-flow-wait' }, 'Preparando el texto…'));
+      const built = await flowNodes(c);
+      if (my !== fToken || !flow || destroyed) return;
+      fChunk = c;
+      fFigs = built.figs;
+      flowIn.style.transform = '';
+      flowIn.replaceChildren(...built.nodes);
+      flowLayout();
+      paintFlowHits();
+      flowShow(where.last ? fCols - 1 : where.page != null ? anchorCol(where.page) : 0);
+      drawFigs(my);
+    } finally {
+      if (my === fToken) fBusy = false;
+    }
+  }
+
+  async function drawFigs(my) {
+    for (const [fig, i] of fFigs) {
+      const canvas = await renderPage(src, i + 1, { scale: ((parseFloat(fig.style.width) || 300) / vps[i].width) * dpr(), maxPixels: MAX_PIXELS }).catch(() => null);
+      if (!canvas) continue;
+      if (my !== fToken || !flow || destroyed) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return;
+      }
+      canvas.className = 'vz-flow-img';
+      fig.append(canvas);
+    }
+  }
+
+  function flowStep(d) {
+    if (fBusy || fChunk < 0) return;
+    const n = fCol + d;
+    if (n < 0) {
+      if (fChunk > 0) flowLoad(fChunk - 1, { last: true });
+    } else if (n >= fCols) {
+      if (fChunk < lastChunk) flowLoad(fChunk + 1);
+    } else flowShow(n);
+  }
+  function flowGo(n) {
+    if (fBusy) return;
+    const c = Math.floor((n - 1) / CHUNK);
+    if (c === fChunk) flowShow(anchorCol(n - 1));
+    else flowLoad(c, { page: n - 1 });
+  }
+
+  /** Vuelve a repartir el texto (cambió la pantalla o la letra) sin perder el párrafo que se estaba leyendo. */
+  function flowRelayout() {
+    if (!flow || fBusy || fChunk < 0) return;
+    const base = flowIn.getBoundingClientRect().left;
+    const blocks = [...flowIn.children];
+    const keep = blocks.find((b) => colOf(b.getBoundingClientRect().left, base) >= fCol) || blocks[blocks.length - 1];
+    flowLayout();
+    flowShow(keep ? colOf(keep.getBoundingClientRect().left, flowIn.getBoundingClientRect().left) : 0);
+  }
+  function setFont(d) {
+    fontPx = clamp(fontPx + d, 13, 44);
+    lsSet(FONT_KEY, String(fontPx));
+    flowRelayout();
+    setChrome(true);
+  }
+
+  function syncViewUi() {
+    viewBtn.textContent = flow ? 'Ver hoja original' : 'Ver solo texto';
+    fontMinus.hidden = fontPlus.hidden = !flow;
+    twoBtn.hidden = flow || N < 3 || compact;
+  }
+  function flowOff() {
+    flow = false;
+    fToken++;
+    fBusy = false;
+    fChunk = -1;
+    fFigs = [];
+    flowEl.hidden = true;
+    scroller.hidden = false;
+    el.classList.remove('flow');
+    flowIn.replaceChildren();
+    clearFlowHits();
+    syncViewUi();
+  }
+  /** Cambia la vista del modo libro: 'texto' (acomodado a la pantalla) o 'pagina' (la hoja tal cual). */
+  async function setView(v, save = true) {
+    if (save) {
+      viewPref = v;
+      lsSet(VIEW_KEY, v);
+    }
+    if ((v === 'texto') === flow) return syncViewUi();
+    if (v !== 'texto') {
+      flowOff();
+      if (book) bookFit('page');
+      return;
+    }
+    flow = true;
+    fChunk = -1;
+    scroller.hidden = true;
+    flowEl.hidden = false;
+    el.classList.add('flow');
+    syncViewUi();
+    flowIn.style.transform = '';
+    flowIn.replaceChildren(h('p', { class: 'vz-flow-wait' }, 'Preparando el texto…'));
+    if (await checkTextless()) {
+      if (!flow) return;
+      toast('Este PDF no tiene texto (son fotos de hojas): se muestran las hojas tal cual.', 'warn');
+      flowOff();
+      if (book) bookFit('page');
+      return;
+    }
+    if (!flow) return;
+    await flowLoad(Math.floor((cur - 1) / CHUNK), { page: cur - 1 });
+  }
+
+  // Búsqueda dentro de la vista de texto (resaltado del navegador)
+  const canMark = typeof Highlight !== 'undefined' && !!window.CSS?.highlights;
+  function clearFlowHits() {
+    fRanges = [];
+    if (!canMark) return;
+    CSS.highlights.delete('vz-hit');
+    CSS.highlights.delete('vz-hit-cur');
+  }
+  function paintFlowHits() {
+    clearFlowHits();
+    if (!flow || !hits.length || !lastQ) return;
+    let p = fChunk * CHUNK;
+    const w = document.createTreeWalker(flowIn, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeType === 1) {
+        if (n.classList.contains('vz-anc')) p = Number(n.dataset.p);
+        continue;
+      }
+      const f = foldText(n.data);
+      let at = 0;
+      while ((at = f.indexOf(lastQ, at)) !== -1) {
+        const r = new Range();
+        r.setStart(n, at);
+        r.setEnd(n, at + lastQ.length);
+        fRanges.push({ p, range: r });
+        at += lastQ.length;
+      }
+    }
+    if (canMark && fRanges.length) CSS.highlights.set('vz-hit', new Highlight(...fRanges.map((r) => r.range)));
+  }
+  async function flowReveal() {
+    const x = hits[hitIdx];
+    if (!x || fBusy) return;
+    if (Math.floor(x.page / CHUNK) !== fChunk) await flowLoad(Math.floor(x.page / CHUNK), { page: x.page });
+    else paintFlowHits();
+    if (!flow) return;
+    const cand = fRanges.filter((r) => r.p === x.page);
+    const t = cand[(hitsByPage.get(x.page) || []).indexOf(x)] || cand[0];
+    const rc = t?.range.getClientRects()[0];
+    if (rc) {
+      if (canMark) CSS.highlights.set('vz-hit-cur', new Highlight(t.range));
+      flowShow(colOf(rc.left, flowIn.getBoundingClientRect().left));
+    } else flowShow(anchorCol(x.page));
+    setCount();
+  }
+
   // Tocar los lados de la hoja pasa de hoja; tocar el centro muestra u oculta los controles
-  scroller.addEventListener('click', (e) => {
+  const onTap = (host) => (e) => {
     if (!book || e.target.closest?.('a') || String(getSelection() || '')) return;
-    const r = scroller.getBoundingClientRect();
+    const r = host.getBoundingClientRect();
     const f = (e.clientX - r.left) / r.width;
-    const fitsW = scroller.scrollWidth <= scroller.clientWidth + 1;
+    const fitsW = host === flowEl || scroller.scrollWidth <= scroller.clientWidth + 1;
     if (fitsW && f < 0.28) step(-1);
     else if (fitsW && f > 0.72) step(1);
     else setChrome(!el.classList.contains('chrome'));
-  });
+  };
+  scroller.addEventListener('click', onTap(scroller));
+  flowEl.addEventListener('click', onTap(flowEl));
+  flowEl.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const now = Date.now();
+    const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(d) >= 4 && now - lastWheelFlip > 380) {
+      lastWheelFlip = now;
+      step(d > 0 ? 1 : -1);
+    }
+  }, { passive: false });
+  flowEl.addEventListener('touchstart', (e) => { swipe = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+  flowEl.addEventListener('touchend', (e) => { trySwipe(e, true); swipe = null; }, { passive: true });
+  /** Deslizar con un dedo hacia un lado pasa de hoja. */
+  function trySwipe(e, fitsW) {
+    if (!swipe || !book || e.type !== 'touchend' || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - swipe.x;
+    const dy = e.changedTouches[0].clientY - swipe.y;
+    if (fitsW && Date.now() - swipe.t < 700 && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5 && !String(getSelection() || '')) step(dx < 0 ? 1 : -1);
+  }
 
   // ---------- Gestos de zoom (pellizco y Ctrl+rueda): se ve al instante y se rehace nítido al soltar ----------
   let gest = null;
@@ -462,7 +802,6 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   }
 
   let wheelTimer;
-  let lastWheelFlip = 0;
   scroller.addEventListener(
     'wheel',
     (e) => {
@@ -492,7 +831,6 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   );
 
   let pinch = null;
-  let swipe = null; // modo libro: deslizar con un dedo pasa de hoja
   const mid = (t) => {
     const r = scroller.getBoundingClientRect();
     return { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) };
@@ -524,12 +862,7 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
     if (pinch && e.touches.length < 2) {
       pinch = null;
       gestEnd();
-    } else if (swipe && book && e.type === 'touchend' && e.changedTouches.length === 1) {
-      const dx = e.changedTouches[0].clientX - swipe.x;
-      const dy = e.changedTouches[0].clientY - swipe.y;
-      const fitsW = scroller.scrollWidth <= scroller.clientWidth + 1;
-      if (fitsW && Date.now() - swipe.t < 700 && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5 && !String(getSelection() || '')) step(dx < 0 ? 1 : -1);
-    }
+    } else trySwipe(e, scroller.scrollWidth <= scroller.clientWidth + 1);
     swipe = null;
   };
   scroller.addEventListener('touchend', pinchEnd, { passive: true });
@@ -557,7 +890,7 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   }
 
   function update() {
-    if (!ready || destroyed) return;
+    if (!ready || destroyed || flow) return;
     const top = scroller.scrollTop;
     const hgt = scroller.clientHeight;
     let list = [];
@@ -686,6 +1019,11 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   // ---------- Navegación ----------
   function goPage(n, y = 0) {
     n = clamp(Math.round(n) || 1, 1, N);
+    if (book && flow) {
+      flowGo(n);
+      toggleSide(false);
+      return;
+    }
     if (book) {
       const dir = Math.sign(spreadOf(n - 1) - spreadOf(cur - 1));
       cur = n;
@@ -706,8 +1044,8 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   }
   function onPageChange() {
     if (document.activeElement !== pageInput) pageInput.value = String(cur);
-    prevBtn.disabled = book ? spreadOf(cur - 1) <= 0 : cur <= 1;
-    nextBtn.disabled = book ? spreadOf(cur - 1) >= spreadOf(N - 1) : cur >= N;
+    prevBtn.disabled = flow ? fChunk <= 0 && fCol <= 0 : book ? spreadOf(cur - 1) <= 0 : cur <= 1;
+    nextBtn.disabled = flow ? fChunk >= lastChunk && fCol >= fCols - 1 : book ? spreadOf(cur - 1) >= spreadOf(N - 1) : cur >= N;
     navPrev.hidden = !book || prevBtn.disabled;
     navNext.hidden = !book || nextBtn.disabled;
     if (book) {
@@ -887,7 +1225,10 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
       }
     }
   }
-  const repaintAll = () => recs.forEach((r, i) => r.wanted && paintHits(i));
+  const repaintAll = () => {
+    recs.forEach((r, i) => r.wanted && paintHits(i));
+    if (flow) paintFlowHits();
+  };
 
   function setCount() {
     if (!searchInput.value.trim()) countEl.textContent = '';
@@ -919,6 +1260,7 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   async function runSearch() {
     const q = foldText(searchInput.value.replace(/\s+/g, ' ').trim());
     const my = ++searchToken;
+    lastQ = q;
     hits = [];
     hitIdx = -1;
     hitsByPage.clear();
@@ -965,6 +1307,7 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   function revealHit() {
     const x = hits[hitIdx];
     if (!x) return;
+    if (flow) return void flowReveal();
     const rects = hitRects(x.page, x);
     const q = rects[0];
     const hgt = scroller.clientHeight;
@@ -1062,6 +1405,20 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
     if ((e.ctrlKey || e.metaKey) && !['+', '-', '=', '0'].includes(e.key)) return;
     const hgt = scroller.clientHeight;
     const fitsW = scroller.scrollWidth <= scroller.clientWidth + 1;
+    if (flow) {
+      // Vista de texto: todas las teclas de moverse pasan de pantalla; + y - cambian la letra
+      const k = e.key;
+      if (['ArrowRight', 'ArrowDown', 'PageDown'].includes(k) || (k === ' ' && !e.shiftKey)) step(1);
+      else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(k) || k === ' ') step(-1);
+      else if (k === 'Home') goPage(1);
+      else if (k === 'End') goPage(N);
+      else if (k === '+' || k === '=') setFont(2);
+      else if (k === '-') setFont(-2);
+      else if (k === 'Escape') escape();
+      else return;
+      e.preventDefault();
+      return;
+    }
     if (book) {
       // Modo libro: las teclas de avanzar pasan de hoja (las flechas arriba/abajo, solo si la hoja cabe entera)
       const k = e.key;
@@ -1115,7 +1472,9 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   function scrollerResized() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (destroyed || !el.isConnected || !scroller.clientWidth) return;
+      if (destroyed || !el.isConnected) return;
+      if (flow) return flowRelayout();
+      if (!scroller.clientWidth) return;
       const w = scroller.clientWidth;
       const hh = scroller.clientHeight;
       if (!ready) return;
@@ -1131,6 +1490,7 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
   }
   const ro = new ResizeObserver(scrollerResized);
   ro.observe(scroller);
+  ro.observe(flowEl);
 
   // ---------- Armado inicial ----------
   (async () => {
@@ -1185,7 +1545,7 @@ function mountViewer(src, file, { onOther, onContinue } = {}) {
     src.doc.destroy?.();
   }
   // Datos de apoyo para pruebas
-  el._vz = { get scale() { return s; }, get cur() { return cur; }, get tops() { return tops; }, get mode() { return mode; }, get book() { return book; }, get two() { return two; }, get shown() { return shown; } };
+  el._vz = { get scale() { return s; }, get cur() { return cur; }, get tops() { return tops; }, get mode() { return mode; }, get book() { return book; }, get two() { return two; }, get shown() { return shown; }, get flow() { return { on: flow, chunk: fChunk, col: fCol, cols: fCols, font: fontPx, busy: fBusy }; } };
   return { el, actions, destroy, escape };
 }
 
